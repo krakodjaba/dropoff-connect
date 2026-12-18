@@ -373,6 +373,19 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                     leaf == "LGPL2.1" ||
                     leaf == "DEPENDENCIES"
             }
+            fun readBounded(input: java.io.InputStream, maxBytes: Long, label: String): ByteArray {
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count.toLong()
+                    check(total <= maxBytes) { "Archive entry exceeds the extraction limit: ${label}" }
+                    output.write(buffer, 0, count)
+                }
+                return output.toByteArray()
+            }
             fun copyLicenseText(relativePath: String, bytes: ByteArray) {
                 val normalizedPath = relativePath.replace('\\', '/')
                 check(!normalizedPath.startsWith("/") && normalizedPath.split('/').none { it == ".." }) {
@@ -406,9 +419,9 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                         }
                         val nestedPath = "$prefix/$nestedName"
                         when {
-                            isLicenseText(nestedName) -> copyLicenseText(nestedPath, nestedZip.readBytes())
+                            isLicenseText(nestedName) -> copyLicenseText(nestedPath, readBounded(nestedZip, 16L * 1024L * 1024L, nestedPath))
                             depth < 2 && (nestedName.endsWith(".jar", ignoreCase = true) || nestedName.endsWith(".zip", ignoreCase = true) || nestedName.endsWith(".aar", ignoreCase = true)) ->
-                                scanNestedArchive(java.io.ByteArrayInputStream(nestedZip.readBytes()), nestedPath, depth + 1)
+                                scanNestedArchive(java.io.ByteArrayInputStream(readBounded(nestedZip, 128L * 1024L * 1024L, nestedPath)), nestedPath, depth + 1)
                         }
                         nestedZip.closeEntry()
                     }
@@ -426,7 +439,7 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                         }
                         when {
                             isLicenseText(relativePath) ->
-                                zip.getInputStream(entry).use { input -> copyLicenseText(relativePath, input.readBytes()) }
+                                zip.getInputStream(entry).use { input -> copyLicenseText(relativePath, readBounded(input, 16L * 1024L * 1024L, relativePath)) }
                             relativePath.endsWith(".jar", ignoreCase = true) || relativePath.endsWith(".zip", ignoreCase = true) ->
                                 zip.getInputStream(entry).use { input -> scanNestedArchive(input, relativePath, 1) }
                         }
