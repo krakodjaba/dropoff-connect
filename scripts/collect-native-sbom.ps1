@@ -197,7 +197,8 @@ foreach ($packageId in $artiResolvedPackageIds) {
         $artiPackageIndex++
         $safePackageName = ([string]$package.name -replace '[^A-Za-z0-9._-]', '_')
         $safePackageVersion = ([string]$package.version -replace '[^A-Za-z0-9._-]', '_')
-        $packageLicenseDir = Join-Path $artiDependencyLicenseRoot ('crate-{0:D4}-{1}-{2}' -f $artiPackageIndex, $safePackageName, $safePackageVersion)
+        $packageLicenseRelativeDir = ('crate-{0:D4}-{1}-{2}' -f $artiPackageIndex, $safePackageName, $safePackageVersion)
+        $packageLicenseDir = Join-Path $artiDependencyLicenseRoot $packageLicenseRelativeDir
         foreach ($licenseFile in $licenseFiles) {
             $relativeLicensePath = $licenseFile.FullName.Substring($packageDir.Length).TrimStart('\')
             $destination = Join-Path $packageLicenseDir $relativeLicensePath
@@ -215,6 +216,7 @@ foreach ($packageId in $artiResolvedPackageIds) {
         packageId = $packageId
         declaredLicense = [string]$package.license
         declaredLicenseFile = [string]$package.license_file
+        bundlePath = if ($licenseFiles.Count -gt 0) { "upstream-licenses/arti-dependencies/$packageLicenseRelativeDir" } else { '' }
         licenseFileCount = $licenseFiles.Count
         status = if ($licenseFiles.Count -gt 0) { 'license-files-captured' } else { 'no-license-file-found' }
         files = $copiedLicenseFiles
@@ -350,7 +352,8 @@ try {
             $copiedFiles = @()
             if ($licenseFiles.Count -gt 0) {
                 $moduleIndex++
-                $moduleLicenseDir = Join-Path $dependencyLicenseRoot ('module-{0:D3}' -f $moduleIndex)
+                $moduleLicenseRelativeDir = ('module-{0:D3}' -f $moduleIndex)
+                $moduleLicenseDir = Join-Path $dependencyLicenseRoot $moduleLicenseRelativeDir
                 foreach ($licenseFile in $licenseFiles) {
                     $relativeLicensePath = $licenseFile.FullName.Substring($moduleDir.Length).TrimStart('\')
                     $destination = Join-Path $moduleLicenseDir $relativeLicensePath
@@ -365,6 +368,7 @@ try {
             $moduleLicenseInventory += [pscustomobject]@{
                 module = $modulePath
                 version = $moduleVersion
+                bundlePath = if ($licenseFiles.Count -gt 0) { "upstream-licenses/lyrebird-dependencies/$moduleLicenseRelativeDir" } else { '' }
                 licenseFileCount = $licenseFiles.Count
                 status = if ($licenseFiles.Count -gt 0) { 'license-files-captured' } else { 'no-license-file-found' }
                 files = $copiedFiles
