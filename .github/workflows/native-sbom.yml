@@ -106,7 +106,7 @@ jobs:
           }
           $bom = Get-Content -LiteralPath 'licenses\SBOM\native-transitive.cdx.json' -Raw | ConvertFrom-Json
           $review = Get-Content -LiteralPath 'licenses\SBOM\native-license-review.json' -Raw | ConvertFrom-Json
-          if ($bom.bomFormat -ne 'CycloneDX' -or @($bom.components).Count -lt 5) {
+          if ($bom.bomFormat -ne 'CycloneDX' -or $bom.specVersion -ne '1.6' -or @($bom.components).Count -lt 5) {
             throw 'Native CycloneDX SBOM is empty or malformed.'
           }
           if ($review.status -ne 'pending-human-review' -or [int]$review.componentCount -ne @($bom.components).Count) {
