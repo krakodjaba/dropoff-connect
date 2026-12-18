@@ -75,6 +75,19 @@ jobs:
           & .\scripts\collect-native-sbom.ps1 -OutputDirectory (Join-Path $PWD 'licenses\SBOM')
           if ($LASTEXITCODE -ne 0) { throw "Native SBOM collector failed with exit code $LASTEXITCODE" }
 
+      - name: Generate Gradle runtime SBOM and license inventory
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\gradlew.bat :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory --console=plain
+          if ($LASTEXITCODE -ne 0) { throw 'Gradle runtime SBOM or license inventory generation/verification failed.' }
+          $generatedBom = '.\app\build\reports\cyclonedx\bom.json'
+          $canonicalBom = '.\licenses\SBOM\gradle-runtime.cdx.json'
+          $licenseInventory = '.\licenses\SBOM\gradle-runtime-license-inventory.json'
+          if (-not (Test-Path -LiteralPath $generatedBom -PathType Leaf)) { throw "Gradle SBOM was not generated: $generatedBom" }
+          if (-not (Test-Path -LiteralPath $licenseInventory -PathType Leaf)) { throw "Gradle runtime license inventory was not generated: $licenseInventory" }
+          Copy-Item -LiteralPath $generatedBom -Destination $canonicalBom -Force
+
       - name: Verify native SBOM outputs
         shell: powershell
         run: |
@@ -172,6 +185,12 @@ jobs:
           $lyrebirdMain = @($lyrebirdInventory | Where-Object { $_.isMainModule -eq $true })
           if ($lyrebirdMain.Count -ne 1) { throw 'Lyrebird main-module license evidence is missing or duplicated.' }
           Test-InventoryRootCopy $lyrebirdMain[0] 'licenses\lyrebird-0.10.1' 'Lyrebird'
+          $gradleBom = Get-Content -LiteralPath 'licenses\SBOM\gradle-runtime.cdx.json' -Raw | ConvertFrom-Json
+          $gradleInventory = @(Get-Content -LiteralPath 'licenses\SBOM\gradle-runtime-license-inventory.json' -Raw | ConvertFrom-Json)
+          if ($gradleBom.bomFormat -ne 'CycloneDX' -or $gradleBom.specVersion -ne '1.6' -or @($gradleBom.components).Count -lt 1) {
+            throw 'Gradle runtime CycloneDX SBOM is malformed or empty.'
+          }
+          if ($gradleInventory.Count -lt 1) { throw 'Gradle runtime license inventory is empty.' }
 
       - name: Upload native SBOM and license review artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
