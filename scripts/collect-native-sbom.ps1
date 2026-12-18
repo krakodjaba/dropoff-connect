@@ -128,7 +128,7 @@ if (Test-Path $registrySource) {
 if (-not $artiSource) {
     $probe = Join-Path $sourceRoot 'arti-probe'
     New-Item -ItemType Directory -Force -Path (Join-Path $probe 'src') | Out-Null
-    @"
+    $probeManifestContent = @"
 [package]
 name = "dropoff-arti-sbom-probe"
 version = "0.0.0"
@@ -136,7 +136,12 @@ edition = "2021"
 
 [dependencies]
 arti = { version = "$artiVersion", default-features = false, features = ["tokio", "rustls-ring", "harden", "bridge-client", "pt-client", "static-sqlite"] }
-"@ | Set-Content -LiteralPath (Join-Path $probe 'Cargo.toml') -Encoding UTF8
+"@
+    [IO.File]::WriteAllText(
+        (Join-Path $probe 'Cargo.toml'),
+        $probeManifestContent,
+        [Text.UTF8Encoding]::new($false)
+    )
     'fn main() {}' | Set-Content -LiteralPath (Join-Path $probe 'src\main.rs') -Encoding ASCII
     Invoke-Checked 'cargo' @('metadata', '--format-version', '1', '--manifest-path', (Join-Path $probe 'Cargo.toml')) 'Cargo could not resolve the pinned Arti package'
     $artiSource = Get-ChildItem -LiteralPath $registrySource -Directory -Recurse -Filter "arti-$artiVersion" -ErrorAction SilentlyContinue |
