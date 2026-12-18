@@ -213,8 +213,10 @@ val generateOpenSourceLicenses = tasks.register<Copy>("generateOpenSourceLicense
     }
     from(rootProject.file("licenses")) {
         include(
-            "**/*.txt", "**/*.md", "**/LICENSE*", "**/NOTICE*",
-            "**/COPYING*", "**/UNLICENSE*", "**/COPYRIGHT*"
+            "**/*.txt", "**/*.md",
+            "**/LICENSE*", "**/license*", "**/NOTICE*", "**/notice*",
+            "**/COPYING*", "**/copying*", "**/UNLICENSE*", "**/unlicense*",
+            "**/COPYRIGHT*", "**/copyright*"
         )
         into("licenses/third-party")
     }
@@ -302,7 +304,11 @@ fun verifyLicenseInventoryInApk(zip: ZipFile, inventoryFile: java.io.File, inven
             ?: error("${inventoryName} inventory entry has no bundlePath.")
         val files = entry["files"] as? List<*>
             ?: error("${inventoryName} inventory entry has no files list.")
-        check(files.isNotEmpty()) { "${inventoryName} inventory entry has no license files: ${bundlePath}" }
+        val expectedFileCount = (entry["licenseFileCount"] as? Number)?.toInt()
+            ?: error("${inventoryName} inventory entry has no licenseFileCount.")
+        check(files.size == expectedFileCount && files.isNotEmpty()) {
+            "${inventoryName} inventory entry has an incomplete license-file list: ${bundlePath}"
+        }
         files.forEach { rawFile ->
             val fileRecord = rawFile as? Map<*, *> ?: error("${inventoryName} inventory contains an invalid file record.")
             val relativePath = fileRecord["path"] as? String
