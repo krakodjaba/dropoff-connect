@@ -94,11 +94,11 @@ Apache-2.0 **не означает**, что можно удалить чужи�
 - [x] Реализован Arti collector: `cargo metadata --locked`, CycloneDX для `aarch64-linux-android` и license-text inventory по точному набору features `tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite`. Сам SBOM ещё требуется сгенерировать и пройти human review.
 - [x] Для Lyrebird 0.10.1 закреплён immutable commit `0332f937b7406783ce894a9e2d300333a82b4790`; build script и native SBOM collector сверяют с ним upstream tag.
 - [x] Реализована проверка libXray AAR: SHA-256 pin, только shipped `arm64-v8a` payloads в runtime graph, Go build metadata/version/target validation и отдельный inventory остальных ABI. Фактический результат требует запуска pipeline.
-- [ ] Исправить/проверить Gradle packaging: сейчас `META-INF/LICENSE*` и `META-INF/NOTICE*` исключаются из ресурсов. Убедиться, что ни один обязательный notice не теряется.
+- [x] Добавлен `collectReleaseRuntimeLicenseTexts`: извлекает LICENSE/NOTICE/COPYING/UNLICENSE/COPYRIGHT/AL2.0/LGPL2.1/DEPENDENCIES из всех resolved Release runtime JAR/AAR, сохраняет per-artifact hashes и включает тексты в in-app assets. APK verifier сверяет каждый скопированный файл с inventory. Фактический inventory ещё нужно сгенерировать и проверить.
 - [x] Добавлен экран приложения «Открытые лицензии»; Gradle копирует LICENSE/NOTICE texts в APK assets, Release integrity task проверяет обязательные assets.
 - [ ] Дополнить экран полными версиями, copyright и upstream-ссылками для всех shipped компонентов после завершения native dependency inventory.
 - [ ] Сформировать release notices bundle и проверить, что он содержит обязательные тексты лицензий всех shipped компонентов.
-- [ ] Добавить отдельные LICENSE/NOTICE файлы для компонентов и их транзитивных зависимостей согласно условиям распространения.
+- [x] Native Rust/Go и Gradle runtime license/NOTICE texts собираются в отдельный inventory и notices bundle; release gate сверяет файлы и SHA-256. Компоненты без встроенного license file явно отражаются в Gradle inventory и требуют human review.
 - [x] Добавлен корневой `LICENSE` Apache-2.0 для first-party code; границы лицензии описаны в README.
 - [ ] Подтвердить корректность указания правообладателя и copyright notices для всех first-party файлов; не приписывать проекту права на сторонний код.
 - [x] Release gate проверяет Gradle/native SBOM, точное соответствие review queue компонентам, наличие upstream license texts, их SHA-256, first-party license и digest-bound human approval. Неизвестные/неодобренные компоненты блокируют релиз.
