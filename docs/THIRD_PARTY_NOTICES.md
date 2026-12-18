@@ -1,12 +1,12 @@
 # Реестр сторонних компонентов и лицензий
 
-Дата проверки: 18 декабря 2026 года. Реестр составлен по зафиксированным версиям в исходниках DROP//OFF Mobile, build-скриптам и метаданным upstream-проектов.
+Дата проверки: 19 декабря 2026 года. Реестр составлен по зафиксированным версиям исходников DROP//OFF Mobile, build-скриптам и upstream metadata.
 
-**Binary redistribution status: BLOCKED pending native inventory generation and human license review**
+**Binary redistribution status: BLOCKED pending successful pipeline validation, official main-branch inventories and human license approval.**
 
-> **Границы проверки.** Ниже перечислены обнаруженные прямые runtime-компоненты, важные вложенные проекты, основные прямые Android-зависимости и build/test инструменты. Это не полный SBOM и не юридическое заключение. Транзитивные Go-модули Lyrebird, Rust crates Arti, зависимости внутри libXray AAR и полный runtime dependency graph Android ещё не выгружены машинно. До первого подписанного тестового prerelease реестр нужно дополнить результатами native SBOM и human license review. Device acceptance/packet capture для этого prerelease отложены; они останутся обязательными перед стабильным публичным выпуском.
+> **Границы проверки.** Этот документ — человекочитаемый обзор, а не полный SBOM и не юридическое заключение. Полный Gradle Release runtime graph формируется CycloneDX Gradle plugin только для `releaseRuntimeClasspath`; отдельный inventory связывает каждый resolved artifact с SHA-256 и извлечёнными LICENSE/NOTICE/COPYING-файлами. Native collector строит транзитивный граф Arti, Lyrebird и libXray. Device acceptance и packet capture отложены только для первого раннего тестового prerelease; перед стабильным публичным выпуском они остаются обязательными.
 
-Ветка `release/native-sbom-license-pipeline` добавляет отдельный trusted workflow для генерации native/transitive CycloneDX: Arti через cargo-cyclonedx с точным Android target/features, Lyrebird через cyclonedx-gomod с Android/arm64 build constraints и embedded Go build metadata из libXray AAR. `licenses/SBOM/native-direct-components.cdx.json` остаётся только ручным direct inventory и не является полным SBOM. Генератор формирует review queue со статусом `pending-human-review`; он не утверждает лицензии и не создаёт release approval.
+`release-pr-validation.yml` должен запускать native collector на ephemeral GitHub-hosted Windows runner без секретов, затем Gradle SBOM/runtime inventory и подготовку notices bundle на ephemeral Ubuntu runner. Официальный inventory для релизного commit дополнительно генерируется вручную workflow `native-sbom.yml` на `main`. `licenses/SBOM/native-direct-components.cdx.json` остаётся только ручным direct inventory и не является полным SBOM. Генераторы создают review queue со статусом `pending-human-review`; они не утверждают лицензии и не создают release approval. Пока полный pipeline не прошёл и человек не утвердил точные digest-bound inventories, подписанный prerelease заблокирован.
 
 ## 1. Встроенные runtime-компоненты
 
@@ -16,10 +16,9 @@
 | **Xray-core** | v26.11.9; upstream commit `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`; подтягивается libXray | Прокси-движок, реализующий VLESS/Hysteria2 и маршрутизацию | MPL-2.0 | MPL относится к исходному коду Xray-core и его модификациям. При распространении исполняемой формы должны быть выполнены условия MPL, включая доступность соответствующего исходного кода под MPL и сохранение уведомлений. Не переобозначать Xray-core как Apache-2.0 или MIT. |
 | **Arti** | 2.9.0; собирается из crates.io через `cargo install --locked`; Android ARM64 PIE в `libarti.so` | Tor runtime, запускаемый как отдельный процесс | Apache-2.0 **OR** MIT | Upstream предлагает выбор одной из двух лицензий. Для реестра проекта фиксируем Apache-2.0 как выбранную ветвь лицензирования Arti; сохранить upstream copyright/license notices и лицензии crates. |
 
-**Arti feature-level license risk:** верхнеуровневая лицензия crate Arti не доказывает, что все включённые crates имеют ту же лицензию. В upstream ecosystem существуют optional crates `equix`/`hashx` с LGPL-3.0-only metadata. Пока фактический `cargo metadata` graph для Arti 2.9.0 и используемых features не проверен, нельзя исключить LGPL-covered code из бинарника. Release approval должен подтвердить отсутствие этих crates в resolved graph либо добавить соответствующие LGPL texts/source and compliance path. См. [Arti upstream repository](https://gitlab.torproject.org/tpo/core/arti), [equix package metadata](https://docs.rs/crate/equix/latest), [Arti crate feature docs](https://docs.rs/arti/2.9.0/arti/).
+**Arti feature-level license risk:** верхнеуровневая лицензия crate Arti не доказывает, что все включённые crates имеют ту же лицензию. В upstream ecosystem существуют optional crates `equix`/`hashx` с LGPL-3.0-only metadata. Release reviewer обязан проверить фактический `cargo metadata` graph, feature resolution и generated CycloneDX для Arti 2.9.0. Если LGPL-covered crates присутствуют в shipped graph, их лицензии, исходный код и соответствующий compliance path должны быть включены; отсутствие этих crates нельзя предполагать по одной верхнеуровневой лицензии. См. [Arti upstream repository](https://gitlab.torproject.org/tpo/core/arti), [equix package metadata](https://docs.rs/crate/equix/latest), [Arti crate feature docs](https://docs.rs/arti/2.9.0/arti/).
 
-**Lyrebird module license note:** pkg.go.dev reports both BSD-2-Clause and BSD-3-Clause terms in the module tree. Its license page attributes the BSD-2-Clause block to The Tor Project and the BSD-3-Clause block to The Go Authors. Preserve both notices from the pinned source commit `0332f937b7406783ce894a9e2d300333a82b4790` and inventory all Go modules; do not reduce the whole binary to a single BSD license entry without this review. See [pkg.go.dev module metadata](https://pkg.go.dev/gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird).
-| **Lyrebird** | 0.10.1; официальный GitLab tag; pinned commit `0332f937b7406783ce894a9e2d300333a82b4790`; Android ARM64 PIE в `liblyrebird.so` | Tor pluggable transports: obfs4, Snowflake, WebTunnel | BSD-2-Clause и BSD-3-Clause notices присутствуют в module tree | pkg.go.dev показывает отдельный BSD-2-Clause copyright block Tor Project и BSD-3-Clause block Go Authors. Оба блока сохраняются из pinned upstream source tree; resolved Go module inventory обязателен. |
+| **Lyrebird** | 0.10.1; официальный GitLab tag; pinned commit `0332f937b7406783ce894a9e2d300333a82b4790`; Android ARM64 PIE в `liblyrebird.so` | Tor pluggable transports: obfs4, Snowflake, WebTunnel | BSD-2-Clause и BSD-3-Clause notices присутствуют в module tree | Сохранить оба copyright-блока: Tor Project (BSD-2-Clause) и Go Authors (BSD-3-Clause); inventory должен содержать main module и все resolved Go modules. |
 
 ### Важные детали Xray/libXray
 
@@ -58,9 +57,9 @@ AndroidX/Jetpack, Kotlin, coroutines и ZXing распространяются �
 | CycloneDX Gradle plugin | 3.6.1 | Генерация resolved dependency SBOM | Apache-2.0; build-time only |
 | Android Gradle Plugin | 9.5.0 | Android build plugin | Apache-2.0; build-time |
 | Kotlin Gradle plugin | 2.4.10 | Компиляция Kotlin/Compose | Apache-2.0; build-time |
-| Go toolchain | 1.27.3; архив проверяется SHA-256 в build script | Сборка Lyrebird | Go распространяется под BSD-style license; build-time |
-| Rust toolchain / Cargo | Используются при пересборке Arti; точный rustc pin задаётся окружением runner, не закреплён в проекте как версия | Сборка Arti | Rust toolchain dual MIT/Apache-2.0; build-time |
-| Android NDK | NDK 28+; точная версия определяется установленным runner/SDK | Native cross-compilation | Состав NDK/LLVM и его notices требуется учитывать в build environment; NDK не включается в APK |
+| Go toolchain | 1.27.3; архив SHA-256 закреплён в native collector и проверяется до распаковки | SBOM Lyrebird и build | Go распространяется под BSD-style license; build-time; версия и архивный digest записываются в native manifest |
+| Rust toolchain / Cargo | Stable toolchain runner; точные `rustc` и `cargo` версии записываются в native manifest | SBOM Arti и build | Rust toolchain dual MIT/Apache-2.0; build-time; toolchain version recorded, но не pinned |
+| Android NDK | 28.0.13004108 в release validation/build environment | Native cross-compilation | Состав NDK/LLVM и его notices учитываются в build environment; NDK не включается в APK |
 
 Build-time инструменты отделены от кода и библиотек, поставляемых конечному пользователю. Их лицензии не становятся лицензиями приложения только из-за использования при сборке, но их точные версии и provenance следует фиксировать для воспроизводимости.
 
@@ -80,28 +79,37 @@ Apache-2.0 **не означает**, что можно удалить чужи�
 
 Если владелец хочет, чтобы изменения собственных файлов проекта обязательно оставались открытыми при распространении, альтернативой будет MPL-2.0 для собственных файлов. Это более взаимная модель, но она не требуется лицензиями текущих сторонних компонентов и не является моей основной рекомендацией.
 
-## 5. Обязательные действия до подписанного тестового APK
+## 5. Release readiness и обязательные gates
 
-**Текущий статус: BLOCKED.** Ветка содержит только первичную direct inventory и tooling для SBOM. Полный native dependency graph и upstream license texts ещё не собраны. Особенно важно проверить optional LGPL-3.0-only crates Arti (`equix`/`hashx`) на фактическое присутствие в собранном runtime.
+**Текущий статус: BLOCKED.** Генераторы и release gates реализованы, но signed early-testing prerelease разрешается только после успешной проверки полного PR pipeline, генерации официальных inventories на `main`, независимого human license review и digest-bound approval. Сам факт успешной генерации SBOM не является одобрением лицензий.
 
-Корневая лицензия Apache-2.0 уже добавлена. Это не означает, что binary redistribution readiness достигнута: полный транзитивный inventory, MPL source delivery и пользовательский экран/пакет third-party notices остаются обязательными до публичной раздачи APK.
+### Реализовано в коде
 
-- [x] Зафиксировать upstream tag commits libXray v26.11.9 и Xray-core v26.11.9; при следующем обновлении сверить их с release build metadata.
-- [x] Добавлен CycloneDX Gradle plugin 3.6.1; tag workflow генерирует aggregate Gradle SBOM с прямыми и транзитивными зависимостями.
-- [x] Создан direct-component CycloneDX inventory для libXray/Xray-core/Arti/Lyrebird.
-- [ ] Сформировать полный native/transitive SPDX или CycloneDX SBOM для runtime APK и source build.
-- [ ] Выгрузить полный Gradle runtime/test dependency graph и license metadata.
-- [x] Реализован Arti collector: `cargo metadata --locked`, CycloneDX для `aarch64-linux-android` и license-text inventory по точному набору features `tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite`. Сам SBOM ещё требуется сгенерировать и пройти human review.
-- [x] Для Lyrebird 0.10.1 закреплён immutable commit `0332f937b7406783ce894a9e2d300333a82b4790`; build script и native SBOM collector сверяют с ним upstream tag.
-- [x] Реализована проверка libXray AAR: SHA-256 pin, только shipped `arm64-v8a` payloads в runtime graph, Go build metadata/version/target validation и отдельный inventory остальных ABI. Фактический результат требует запуска pipeline.
-- [x] Добавлен `collectReleaseRuntimeLicenseTexts`: извлекает LICENSE/NOTICE/COPYING/UNLICENSE/COPYRIGHT/AL2.0/LGPL2.1/DEPENDENCIES из всех resolved Release runtime JAR/AAR, сохраняет per-artifact hashes и включает тексты в in-app assets. APK verifier сверяет каждый скопированный файл с inventory. Фактический inventory ещё нужно сгенерировать и проверить.
-- [x] Добавлен экран приложения «Открытые лицензии»; Gradle копирует LICENSE/NOTICE texts в APK assets, Release integrity task проверяет обязательные assets.
-- [ ] Дополнить экран полными версиями, copyright и upstream-ссылками для всех shipped компонентов после завершения native dependency inventory.
-- [ ] Сформировать release notices bundle и проверить, что он содержит обязательные тексты лицензий всех shipped компонентов.
-- [x] Native Rust/Go и Gradle runtime license/NOTICE texts собираются в отдельный inventory и notices bundle; release gate сверяет файлы и SHA-256. Компоненты без встроенного license file явно отражаются в Gradle inventory и требуют human review.
-- [x] Добавлен корневой `LICENSE` Apache-2.0 для first-party code; границы лицензии описаны в README.
-- [ ] Подтвердить корректность указания правообладателя и copyright notices для всех first-party файлов; не приписывать проекту права на сторонний код.
-- [x] Release gate проверяет Gradle/native SBOM, точное соответствие review queue компонентам, наличие upstream license texts, их SHA-256, first-party license и digest-bound human approval. Неизвестные/неодобренные компоненты блокируют релиз.
+- [x] Зафиксированы upstream tag commits libXray v26.11.9 и Xray-core v26.11.9; AAR и source archive закреплены SHA-256/commit pins.
+- [x] CycloneDX Gradle plugin 3.6.1 настроен только на `releaseRuntimeClasspath`; неразрешённые runtime dependencies должны завершать генерацию ошибкой.
+- [x] `collectReleaseRuntimeLicenseTexts` извлекает LICENSE/NOTICE/COPYING/UNLICENSE/COPYRIGHT/THIRD-PARTY-NOTICES/PATENTS/AL2.0/LGPL2.1/DEPENDENCIES из resolved Release runtime JAR/AAR, сохраняет artifact/file SHA-256 и копирует тексты в APK assets.
+- [x] Добавлена отдельная Gradle-задача проверки полного runtime artifact set и SHA-256; APK verifier дополнительно проверяет packaged assets.
+- [x] Реализован Arti collector: `cargo metadata --locked`, CycloneDX для `aarch64-linux-android` и точный feature set `tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite`; Cargo.lock и resolved graph фиксируются.
+- [x] Для Lyrebird 0.10.1 закреплён immutable commit `0332f937b7406783ce894a9e2d300333a82b4790`; collector формирует Android/arm64 Go module graph и отмечает main module.
+- [x] Реализована проверка libXray AAR: pinned SHA-256, inventory shipped `arm64-v8a` payloads, Go build metadata/version/target и отдельная фиксация остальных ABI.
+- [x] Native manifest фиксирует версии Rust/Cargo/Go, Go archive SHA-256, SBOM generators, upstream source pins и binary/AAR hashes.
+- [x] Release gate проверяет SBOM/inventory digests, однозначное соответствие review queue компонентам, лицензионные тексты и root-level copies по SHA-256, first-party Apache-2.0 и human approval.
+- [x] Подготовка notices bundle включает Gradle/native SBOM, license inventories, third-party notices и pinned Xray-core MPL source archive с checksum.
+- [x] В APK добавлен экран «Открытые лицензии»; тексты LICENSE/NOTICE включаются в assets и проверяются после packaging.
+
+### Осталось до signed early-testing prerelease
+
+- [ ] Успешно пройти `release-pr-validation.yml`: native collector на ephemeral Windows runner, Gradle runtime SBOM/inventory/hash checks и notices-bundle preparation. Артефакты PR — validation evidence, не release approval.
+- [ ] После merge сгенерировать официальный native inventory на `main` через `native-sbom.yml` и сохранить generated SBOM, review queue, inventories и upstream license texts в репозитории.
+- [ ] Проверить фактический Arti feature-resolved graph, включая наличие/отсутствие LGPL-3.0-only `equix`/`hashx`; при наличии выполнить соответствующие LGPL obligations.
+- [ ] Проверить все Lyrebird Go modules и оба BSD copyright block по exact source files; проверить opaque libXray native payloads и все компоненты без license metadata.
+- [ ] Проверить каждый Release runtime component без embedded license file по upstream POM/source и зафиксировать обоснование.
+- [ ] Завершить human review: `native-license-review.json` должен иметь `status: approved`, нулевые unknown/unapproved counts и решения по каждому компоненту.
+- [ ] Создать `licenses/RELEASE_APPROVED.md` с реальными reviewer identity и точными SBOM/review/inventory SHA-256. Никакие approval-файлы не генерируются автоматически.
+- [ ] Проверить готовый notices bundle и MPL-2.0 source delivery для Xray-core; подтвердить copyright notices first-party и third-party компонентов.
+- [ ] При необходимости дополнить экран «Открытые лицензии» полными версиями, copyright и upstream-ссылками; это отдельный UX-пункт, не замена внешнему notices bundle.
+
+Device acceptance и packet capture отложены только для первого раннего тестового prerelease. Перед стабильным публичным выпуском они обязательны.
 
 ## 6. Проверенные upstream-источники
 
