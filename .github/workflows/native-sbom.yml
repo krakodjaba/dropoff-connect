@@ -88,5 +88,7 @@ jobs:
             licenses/SBOM/lyrebird-module-license-inventory.json
             licenses/SBOM/NATIVE-SBOM-MANIFEST.txt
             licenses/SBOM/upstream-licenses/**
+            licenses/arti-2.9.0/**
+            licenses/lyrebird-0.10.1/**
           if-no-files-found: error
           retention-days: 30
