@@ -191,8 +191,14 @@ if (-not $sourceReady -or -not (Test-Path (Join-Path $SourceRoot 'go.mod')) -or 
     throw "Lyrebird $LyrebirdVersion source validation failed; refusing to build an unverified source tree."
 }
 $sourceMarkerText = (Get-Content $SourceMarker -Raw).Trim()
-if ($sourceMarkerText -notin @("tor-project-tag=$LyrebirdVersion", "operator-supplied-archive-tag=$LyrebirdVersion")) {
+if ($sourceMarkerText -ne "tor-project-commit=$LyrebirdExpectedCommit") {
     throw "Lyrebird source marker mismatch: $sourceMarkerText"
+}
+if (Test-Path (Join-Path $SourceRoot '.git')) {
+    $resolvedSourceCommit = (& git -C $SourceRoot rev-parse HEAD 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $resolvedSourceCommit -ne $LyrebirdExpectedCommit) {
+        throw "Lyrebird source commit mismatch: resolved '$resolvedSourceCommit', expected '$LyrebirdExpectedCommit'."
+    }
 }
 
 $oldGoOs = $env:GOOS
