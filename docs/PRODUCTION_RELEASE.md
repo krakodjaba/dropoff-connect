@@ -1,0 +1,136 @@
+# DROP//OFF Connect — production release procedure
+
+## Release contract
+
+Production releases are created only by pushing a protected semantic-version tag matching the exact `versionName` in `app/build.gradle.kts`.
+
+Example format: `v1.2.3` or `v1.2.3-rc.1`.
+
+The workflow requires all of the following:
+
+1. The event is a tag push matching `v*`.
+2. GitHub reports the tag ref as protected (`github.ref_protected == true`).
+3. The tag points to the exact current `main` commit.
+4. The tag equals `v` + Gradle `versionName`.
+5. JDK 21 and Android SDK Platform API 37.1 are available on `TWS-Connect`.
+6. The resolved Gradle SBOM and complete reviewed native SBOM/license bundle pass the fail-closed license gate.
+7. The existing production keystore is materialized only in the runner temp directory.
+8. Unit tests, Release packaging, native binary integrity, APK signature and certificate fingerprint checks pass.
+9. Release assets upload successfully to a draft GitHub Release. Only then is the Release published.
+
+The workflow does not run for pull requests and the Debug CI workflow does not run on version tags.
+
+## One-time GitHub configuration
+
+### 1. Protect version tags
+
+Open **Settings → Rules → Rulesets → New ruleset → New tag ruleset**.
+
+Configure:
+
+- Name: `Protect production version tags`
+- Enforcement status: **Active**
+- Target tags: include pattern `v*`
+- Rules: **Restrict creations**, **Restrict updates**, **Restrict deletions**
+- Bypass list: only the release maintainers who are explicitly allowed to create production tags.
+
+The workflow independently checks `github.ref_protected` and fails if the tag is not protected. Do not rely on naming conventions alone.
+
+### 2. Configure the production environment
+
+Open **Settings → Environments → New environment** and create `production`.
+
+Recommended controls:
+
+- Required reviewers: at least one release approver.
+- Enable **Prevent self-review** where available.
+- Deployment branches and tags: allow only tags matching `v*`.
+- Keep production signing secrets out of ordinary repository workflows; the release job is the only job that references them.
+
+If the signing values are stored as repository Actions secrets instead of environment secrets, the `production` environment still provides its approval gate. Do not create duplicate values with the same names at both scopes.
+
+### 3. Verify the runner
+
+The release job uses `[self-hosted, Windows, X64]`. Confirm `TWS-Connect` is online and the runner service account has:
+
+- JDK 21;
+- Android SDK Platform API 37.1;
+- Android SDK Build Tools including `apksigner`;
+- network access to GitHub and the configured Gradle/Maven repositories.
+
+Do not run untrusted pull-request code on this production runner. Keep its Windows account isolated from personal files and interactive sessions.
+
+## Production signing secrets
+
+The workflow expects these five Actions secrets:
+
+- `DROP_OFF_KEYSTORE_BASE64`
+- `DROP_OFF_KEYSTORE_PASSWORD`
+- `DROP_OFF_KEY_ALIAS`
+- `DROP_OFF_KEY_PASSWORD`
+- `DROP_OFF_SIGNING_CERT_SHA256`
+
+To upload the **existing** production key (the script never generates or replaces it), use PowerShell on the machine that stores the keystore:
+
+```powershell
+gh auth login
+.scripts\upload-release-signing-secrets.ps1
+```
+
+Defaults:
+
+- Repository: `krakodjaba/dropoff-connect`
+- Keystore: `%USERPROFILE%\DROP-OFF\signing\dropoff-production.p12`
+- Alias: `dropoff-release`
+
+Override parameters if the existing key uses another path or alias:
+
+```powershell
+.scripts\upload-release-signing-secrets.ps1 -KeystorePath "C:\secure\production.p12" -KeyAlias "existing-alias"
+```
+
+The script prompts for both passwords as secure input, validates the alias, computes the DER certificate SHA-256 fingerprint and uploads the five secrets using GitHub CLI. Never paste passwords, base64 keystore content, or private-key material into chat or source control. Keep at least two encrypted offline backups of the keystore and its passwords.
+
+Do not run `setup-release-signing.ps1` if the production key already exists: that script is a key-generation bootstrap, not an importer.
+
+## Release operator sequence
+
+1. Merge the reviewed release changes into `main`.
+2. Confirm all CI checks are green on the exact intended commit.
+3. Confirm device acceptance, packet-capture checks and privacy review are complete.
+4. Confirm the SBOM, native dependency inventory, upstream license texts/notices and human approval document are complete.
+5. Update Gradle `versionName` (and `versionCode` as required), merge that change, and wait for CI.
+6. Create the tag on the exact current `main` commit. Example only:
+
+```powershell
+git fetch origin
+git switch main
+git pull --ff-only origin main
+git tag -a v<versionName> -m "DROP//OFF Connect v<versionName>"
+git push origin v<versionName>
+```
+
+Do not literally use the angle-bracket placeholder. Replace it with the exact Gradle `versionName`, prefixed by `v`.
+
+The workflow verifies the tag/main SHA and version match. If `main` moves after tagging but before the release job validates it, the job intentionally fails; retagging requires a new reviewed release commit and a new version.
+
+## Published assets
+
+A successful release contains:
+
+- `dropoff-connect-release.apk` — production-signed APK;
+- `dropoff-connect-release.apk.sha256` and `SHA256SUMS.txt`;
+- `BUILD-MANIFEST.txt` — source commit, version, workflow run and signer fingerprint;
+- `gradle-runtime.cdx.json` and `native-transitive.cdx.json`;
+- `THIRD_PARTY_NOTICES.md` and first-party license text;
+- `dropoff-connect-source.zip`;
+- pinned Xray-core source archive and checksum;
+- `dropoff-open-source-notices-and-sbom.zip`.
+
+The workflow creates a draft Release, uploads all assets, and publishes it only after every upload succeeds. A failed build, missing asset, invalid signature, certificate mismatch, unprotected tag or incomplete license review blocks publication.
+
+## Current release blockers
+
+The repository's license documentation currently marks binary redistribution as **BLOCKED**. The workflow must remain blocked until the complete native/transitive SBOM, license review, Arti/Lyrebird upstream license texts and a human-reviewed `licenses/RELEASE_APPROVED.md` are present. Do not fabricate these files to make the workflow green.
+
+No production tag or GitHub Release is created by this setup change.
