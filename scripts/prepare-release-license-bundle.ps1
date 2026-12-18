@@ -34,6 +34,12 @@ $licenseText = Get-Content -LiteralPath $licenseFile.FullName -Raw
 if ($licenseText -notmatch 'Mozilla Public License' -or $licenseText -notmatch 'Version 2\.0') {
     throw 'Pinned Xray-core source LICENSE is not MPL-2.0.'
 }
+$checkedInXrayLicense = Get-Content -LiteralPath (Join-Path $root 'licenses\Xray-core-MPL-2.0.txt') -Raw
+$canonicalUpstreamLicense = $licenseText.TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n").TrimEnd([char]0x0A)
+$canonicalCheckedInLicense = $checkedInXrayLicense.TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n").TrimEnd([char]0x0A)
+if ($canonicalUpstreamLicense -cne $canonicalCheckedInLicense) {
+    throw 'Checked-in Xray-core MPL-2.0 text does not exactly match the pinned upstream source archive.'
+}
 
 $destination = Join-Path $OutputDirectory "xray-core-$commit-source.zip"
 Copy-Item -LiteralPath $archive -Destination $destination -Force
