@@ -35,7 +35,8 @@ function Test-LicenseInventoryFiles($Inventory, [string]$InventoryName) {
     $base = Join-Path $root 'licenses\SBOM'
     foreach ($entry in @($Inventory)) {
         if ([int]$entry.licenseFileCount -lt 1 -or @($entry.files).Count -ne [int]$entry.licenseFileCount) {
-            throw "$InventoryName entry has an incomplete license-file list: $($entry.package)$($entry.module)@$($entry.version)"
+            $entryName = if ($entry.PSObject.Properties['package']) { [string]$entry.package } else { [string]$entry.module }
+            throw "$InventoryName entry has an incomplete license-file list: $entryName@$($entry.version)"
         }
         $relativeBundlePath = [string]$entry.bundlePath
         if ([string]::IsNullOrWhiteSpace($relativeBundlePath) -or
