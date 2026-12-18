@@ -13,14 +13,14 @@ The root `LICENSE` applies only to first-party DROP//OFF files. It does not reli
 
 ## Native inventory workflow
 
-Run **Actions → Native SBOM and License Inventory → Run workflow** on `main` to generate the official artifact for the release commit. Before merge, `release-pr-validation.yml` also runs the same collector on an ephemeral GitHub-hosted Windows runner with no secrets; its artifacts are validation evidence only and are not release approval. The main-only workflow:
+Run **Actions → Native SBOM and License Inventory → Run workflow** on `main` to generate the official combined artifact for the release commit. This workflow runs both the native collector and the Gradle `releaseRuntimeClasspath` CycloneDX/license inventory, then uploads the complete `licenses/` tree. The trusted `android-ci.yml` main-branch build also generates the Gradle SBOM and inventory. Before merge, `release-pr-validation.yml` exercises both collectors on ephemeral GitHub-hosted Windows/Ubuntu runners with no secrets; its artifacts are validation evidence only and are not release approval.
 
 1. Resolves Arti 2.9.0 for the exact Android target and feature set with a pinned CycloneDX Cargo generator.
 2. Resolves the Lyrebird 0.10.1 Android/arm64 application graph and captures the immutable official Tor Project source commit.
 3. Verifies and inspects the exact pinned libXray AAR, inventories every embedded native object, and uses Go build metadata where available.
 4. Produces an aggregate native CycloneDX document, preserves per-component license evidence, and stages exact upstream license texts for review.
 
-The workflow is analysis-only: it does not replace the pinned runtime binaries or modify the app's runtime behavior. Its generated artifacts must be reviewed and then committed to the repository. Do not copy a generated report into the release tree and mark it approved without inspecting its source evidence.
+The workflow is analysis-only: it does not replace the pinned runtime binaries or modify the app's runtime behavior. Commit the generated native SBOM, Gradle SBOM, both license inventories, review queue and upstream license texts to `licenses/SBOM/` before creating `RELEASE_APPROVED.md`. The tag workflow consumes these committed files and verifies that the resolved Release artifacts still match the approved inventory; it does not regenerate the Gradle SBOM. Do not copy a generated report into the release tree and mark it approved without inspecting its source evidence.
 
 ## Mandatory human review
 
