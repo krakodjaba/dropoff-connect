@@ -165,7 +165,7 @@ if (-not $sourceReady) {
             }
 
         if (-not $archiveReady) {
-            throw "Unable to fetch official Lyrebird commit $LyrebirdExpectedCommit: Git clone failed after 3 attempts and the immutable commit archive could not be downloaded. Check access to gitlab.torproject.org."
+            throw "Unable to fetch official Lyrebird commit ${LyrebirdExpectedCommit}: Git clone failed after 3 attempts and the immutable commit archive could not be downloaded. Check access to gitlab.torproject.org."
         }
 
         $extractRoot = Join-Path $BuildRoot 'source-archive-extract'
