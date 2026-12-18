@@ -358,6 +358,7 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
             val files = mutableListOf<Map<String, String>>()
             fun isLicenseText(path: String): Boolean {
                 val leaf = path.substringAfterLast('/').uppercase()
+                if (leaf.endsWith(".JAR") || leaf.endsWith(".ZIP") || leaf.endsWith(".AAR")) return false
                 return leaf.startsWith("LICENSE") ||
                     leaf.startsWith("NOTICE") ||
                     leaf.startsWith("COPYING") ||
