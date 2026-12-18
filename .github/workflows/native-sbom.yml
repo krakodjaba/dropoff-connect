@@ -75,6 +75,89 @@ jobs:
           & .\scripts\collect-native-sbom.ps1 -OutputDirectory (Join-Path $PWD 'licenses\SBOM')
           if ($LASTEXITCODE -ne 0) { throw "Native SBOM collector failed with exit code $LASTEXITCODE" }
 
+      - name: Verify native SBOM outputs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $required = @(
+            'licenses\SBOM\native-transitive.cdx.json',
+            'licenses\SBOM\native-license-review.json',
+            'licenses\SBOM\NATIVE-SBOM-MANIFEST.txt',
+            'licenses\SBOM\arti-cargo-metadata.json',
+            'licenses\SBOM\arti-crate-license-inventory.json',
+            'licenses\SBOM\lyrebird-module-license-inventory.json',
+            'licenses\SBOM\libxray-nonshipped-native-abis.txt'
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Native SBOM output is missing: $path" }
+          }
+          $bom = Get-Content -LiteralPath 'licenses\SBOM\native-transitive.cdx.json' -Raw | ConvertFrom-Json
+          $review = Get-Content -LiteralPath 'licenses\SBOM\native-license-review.json' -Raw | ConvertFrom-Json
+          if ($bom.bomFormat -ne 'CycloneDX' -or @($bom.components).Count -lt 5) {
+            throw 'Native CycloneDX SBOM is empty or malformed.'
+          }
+          if ($review.status -ne 'pending-human-review' -or [int]$review.componentCount -ne @($bom.components).Count) {
+            throw 'Native license review queue is not bound to the generated SBOM component set.'
+          }
+          $nativeText = (Get-Content -LiteralPath 'licenses\SBOM\native-transitive.cdx.json' -Raw).TrimStart([char]0xFEFF)
+          $canonicalNativeText = $nativeText.Replace("`r`n", "`n").Replace("`r", "`n")
+          $nativeBytes = [Text.Encoding]::UTF8.GetBytes($canonicalNativeText)
+          $sha = [Security.Cryptography.SHA256]::Create()
+          try { $nativeHash = ([BitConverter]::ToString($sha.ComputeHash($nativeBytes))).Replace('-', '').ToLowerInvariant() }
+          finally { $sha.Dispose() }
+          if ([string]$review.nativeSbomSha256 -ne $nativeHash) {
+            throw 'Native license review queue is not bound to the exact generated SBOM digest.'
+          }
+          $componentRefs = @($bom.components | ForEach-Object { [string]$_.'bom-ref' } | Sort-Object)
+          $reviewRefs = @($review.reviewItems | ForEach-Object { [string]$_.bomRef } | Sort-Object)
+          if ($componentRefs.Count -ne $reviewRefs.Count -or
+              [string]::Join('|', $componentRefs) -ne [string]::Join('|', $reviewRefs) -or
+              @($componentRefs | Select-Object -Unique).Count -ne $componentRefs.Count) {
+            throw 'Native license review queue does not map one-to-one to SBOM components.'
+          }
+          foreach ($component in $bom.components) {
+            $matchingReview = @($review.reviewItems | Where-Object { [string]$_.bomRef -eq [string]$component.'bom-ref' })
+            if ($matchingReview.Count -ne 1) { throw "Review item missing or duplicated for $($component.'bom-ref')" }
+            $expectedStatus = if ([string]$component.type -eq 'file') { 'not-applicable' } else { 'pending' }
+            if ([string]$matchingReview[0].reviewStatus -ne $expectedStatus) {
+              throw "Unexpected review status for $($component.'bom-ref'): expected $expectedStatus"
+            }
+          }
+          $nativeProperties = @($bom.metadata.properties)
+          foreach ($propertyName in @('dropoff:rustc-version', 'dropoff:cargo-version', 'dropoff:arti-cargo-lock-sha256', 'dropoff:arti-cargo-metadata-sha256', 'dropoff:arti-license-inventory-sha256', 'dropoff:lyrebird-license-inventory-sha256', 'dropoff:lyrebird-go-sum-sha256')) {
+            if (@($nativeProperties | Where-Object { $_.name -eq $propertyName -and -not [string]::IsNullOrWhiteSpace([string]$_.value) }).Count -ne 1) {
+              throw "Native SBOM is missing provenance property: $propertyName"
+            }
+          }
+          if (@($nativeProperties | Where-Object { $_.name -eq 'dropoff:go-version' -and [string]$_.value -match 'go1\.27\.3' }).Count -ne 1) {
+            throw 'Native SBOM does not record Go 1.27.3.'
+          }
+          if (@($nativeProperties | Where-Object { $_.name -eq 'dropoff:go-toolchain-sha256' -and [string]$_.value -eq 'f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff' }).Count -ne 1) {
+            throw 'Native SBOM does not record the pinned Go toolchain archive digest.'
+          }
+          function Test-InventoryRootCopy($entry, [string]$destinationRoot, [string]$label) {
+            $sourceRoot = Join-Path (Join-Path (Join-Path $PWD 'licenses') 'SBOM') ([string]$entry.bundlePath -replace '/', '\')
+            foreach ($file in @($entry.files)) {
+              $relative = [string]$file.path -replace '/', '\'
+              $source = Join-Path $sourceRoot $relative
+              $destination = Join-Path $destinationRoot $relative
+              if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) { throw "$label root license copy is missing: $relative" }
+              $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+              $destinationHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($sourceHash -ne $destinationHash -or $destinationHash -ne [string]$file.sha256) {
+                throw "$label root license copy differs from its inventory: $relative"
+              }
+            }
+          }
+          $artiInventory = @(Get-Content -LiteralPath 'licenses\SBOM\arti-crate-license-inventory.json' -Raw | ConvertFrom-Json)
+          $artiRoot = @($artiInventory | Where-Object { [string]$_.package -eq 'arti' -and [string]$_.version -eq '2.9.0' })
+          if ($artiRoot.Count -ne 1) { throw 'Arti root crate license evidence is missing or duplicated.' }
+          Test-InventoryRootCopy $artiRoot[0] 'licenses\arti-2.9.0' 'Arti'
+          $lyrebirdInventory = @(Get-Content -LiteralPath 'licenses\SBOM\lyrebird-module-license-inventory.json' -Raw | ConvertFrom-Json)
+          $lyrebirdMain = @($lyrebirdInventory | Where-Object { $_.isMainModule -eq $true })
+          if ($lyrebirdMain.Count -ne 1) { throw 'Lyrebird main-module license evidence is missing or duplicated.' }
+          Test-InventoryRootCopy $lyrebirdMain[0] 'licenses\lyrebird-0.10.1' 'Lyrebird'
+
       - name: Upload native SBOM and license review artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
