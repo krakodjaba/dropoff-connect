@@ -223,6 +223,28 @@ jobs:
               @($componentRefs | Select-Object -Unique).Count -ne $componentRefs.Count) {
             throw 'Native license review queue does not map one-to-one to SBOM components.'
           }
+          function Test-InventoryRootCopy($entry, [string]$destinationRoot, [string]$label) {
+            $sourceRoot = Join-Path (Join-Path (Join-Path $PWD 'licenses') 'SBOM') ([string]$entry.bundlePath -replace '/', '\')
+            foreach ($file in @($entry.files)) {
+              $relative = [string]$file.path -replace '/', '\'
+              $source = Join-Path $sourceRoot $relative
+              $destination = Join-Path $destinationRoot $relative
+              if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) { throw "$label root license copy is missing: $relative" }
+              $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+              $destinationHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($sourceHash -ne $destinationHash -or $destinationHash -ne [string]$file.sha256) {
+                throw "$label root license copy differs from its inventory: $relative"
+              }
+            }
+          }
+          $artiInventory = @(Get-Content -LiteralPath 'licenses\SBOM\arti-crate-license-inventory.json' -Raw | ConvertFrom-Json)
+          $artiRoot = @($artiInventory | Where-Object { [string]$_.package -eq 'arti' -and [string]$_.version -eq '2.9.0' })
+          if ($artiRoot.Count -ne 1) { throw 'Arti root crate license evidence is missing or duplicated.' }
+          Test-InventoryRootCopy $artiRoot[0] 'licenses\arti-2.9.0' 'Arti'
+          $lyrebirdInventory = @(Get-Content -LiteralPath 'licenses\SBOM\lyrebird-module-license-inventory.json' -Raw | ConvertFrom-Json)
+          $lyrebirdMain = @($lyrebirdInventory | Where-Object { $_.isMainModule -eq $true })
+          if ($lyrebirdMain.Count -ne 1) { throw 'Lyrebird main-module license evidence is missing or duplicated.' }
+          Test-InventoryRootCopy $lyrebirdMain[0] 'licenses\lyrebird-0.10.1' 'Lyrebird'
 
       - name: Upload native SBOM and license evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
