@@ -142,9 +142,12 @@ $lyrebirdExpectedCommitProperties = @($nativeProperties | Where-Object {
 $lyrebirdRuntimeComponent = @($native.components | Where-Object {
     [string]$_.purl -eq 'pkg:generic/lyrebird-android@0.10.1'
 })
-$lyrebirdCommitProperties = @($lyrebirdRuntimeComponent[0].properties | Where-Object {
-    $_.name -eq 'dropoff:upstream-commit' -and [string]$_.value -eq $expectedLyrebirdCommit
-})
+$lyrebirdCommitProperties = @()
+if ($lyrebirdRuntimeComponent.Count -eq 1) {
+    $lyrebirdCommitProperties = @($lyrebirdRuntimeComponent[0].properties | Where-Object {
+        $_.name -eq 'dropoff:upstream-commit' -and [string]$_.value -eq $expectedLyrebirdCommit
+    })
+}
 if ($lyrebirdExpectedCommitProperties.Count -ne 1 -or
     $lyrebirdRuntimeComponent.Count -ne 1 -or
     $lyrebirdCommitProperties.Count -ne 1) {
