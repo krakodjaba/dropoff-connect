@@ -213,7 +213,15 @@ try {
         foreach ($moduleDir in $moduleDirs) {
             if ([string]::IsNullOrWhiteSpace($moduleDir) -or -not (Test-Path $moduleDir -PathType Container)) { continue }
             $licenseFiles = @(Get-ChildItem -LiteralPath $moduleDir -File |
-                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)(\..*)? @('app', '-licenses', '-json', '-output', $lyrebirdBom, '-main', './cmd/lyrebird', '-packages', $lyrebirdRoot) 'cyclonedx-gomod failed for Lyrebird Android/arm64 application'
+                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)(\..*)?$' })
+            if ($licenseFiles.Count -gt 0) {
+                $moduleIndex++
+                $moduleLicenseDir = Join-Path $dependencyLicenseRoot ('module-{0:D3}-{1}' -f $moduleIndex, (Split-Path -Leaf $moduleDir))
+                New-Item -ItemType Directory -Force -Path $moduleLicenseDir | Out-Null
+                $licenseFiles | Copy-Item -Destination $moduleLicenseDir -Force
+            }
+        }
+        Invoke-Checked $cyclonedxGoMod @('app', '-licenses', '-json', '-output', $lyrebirdBom, '-main', './cmd/lyrebird', '-packages', $lyrebirdRoot) 'cyclonedx-gomod failed for Lyrebird Android/arm64 application'
     } finally { Pop-Location }
 } finally {
     $env:GOOS = $oldGoOs; $env:GOARCH = $oldGoArch; $env:CGO_ENABLED = $oldCgo
