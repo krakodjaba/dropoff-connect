@@ -101,7 +101,7 @@ function Copy-LicenseFiles([string]$SourceDirectory, [string]$DestinationDirecto
         Get-ChildItem -LiteralPath $SourceDirectory -File
     }
     foreach ($item in $items) {
-        if ($item.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$') {
+        if ($item.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT|THIRD[-_]PARTY[-_](NOTICES|LICENSES)|PATENTS)([-_.].*)?$') {
             $relative = $item.FullName.Substring($SourceDirectory.Length).TrimStart('\')
             $destination = Join-Path $DestinationDirectory $relative
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
@@ -368,7 +368,7 @@ foreach ($packageId in $artiResolvedPackageIds) {
         throw "Arti crate source directory is unavailable: $($package.name)@$($package.version)"
     }
     $licenseFiles = @(Get-ChildItem -LiteralPath $packageDir -File -Recurse |
-        Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$' })
+        Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT|THIRD[-_]PARTY[-_](NOTICES|LICENSES)|PATENTS)([-_.].*)?$' })
     $licenseFileRelative = [string]$package.license_file
     if (-not [string]::IsNullOrWhiteSpace($licenseFileRelative)) {
         if ([IO.Path]::IsPathRooted($licenseFileRelative) -or $licenseFileRelative -match '(^|[\\/])\.\.([\\/]|$)') {
@@ -563,7 +563,7 @@ try {
                 throw "Go module source directory is unavailable: $modulePath@$moduleVersion"
             }
             $licenseFiles = @(Get-ChildItem -LiteralPath $moduleDir -File -Recurse |
-                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$' })
+                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT|THIRD[-_]PARTY[-_](NOTICES|LICENSES)|PATENTS)([-_.].*)?$' })
             $copiedFiles = @()
             if ($licenseFiles.Count -gt 0) {
                 $moduleIndex++
