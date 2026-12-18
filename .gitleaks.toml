@@ -1,0 +1,8 @@
+[allowlist]
+description = "Verified SHA-256 checksums for bundled libXray dependencies"
+paths = [
+    '''app/build\.gradle\.kts$'''
+]
+regexes = [
+    '''(?i)libXray(?:Zip|Aar)Sha256\s*=\s*"[a-f0-9]{64}"'''
+]

@@ -1,0 +1,97 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "DROP//OFF Mobile native runtime inventory",
+      "version": "0.4.0-p4.3.0-runtime-recovery",
+      "purl": "pkg:generic/digital.dropoff.mobile@0.4.0-p4.3.0-runtime-recovery"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "libXray wrapper",
+      "version": "v26.11.9",
+      "purl": "pkg:github/XTLS/libXray@v26.11.9",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4ddb0608ffee6e642ab9cda056c37df0b420a6b1e2be7292de33a1a3f3ca7a9a"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/XTLS/libXray"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Xray-core",
+      "version": "v26.11.9",
+      "purl": "pkg:github/XTLS/Xray-core@v26.11.9",
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/XTLS/Xray-core/tree/676eaf66f8f05d4d558ee7a74b4736623d3feeb9"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "name": "Arti",
+      "version": "2.9.0",
+      "purl": "pkg:cargo/arti@2.9.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://gitlab.torproject.org/tpo/core/arti"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "name": "Lyrebird",
+      "version": "0.10.1",
+      "purl": "pkg:golang/gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird@v0.10.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird"
+        }
+      ]
+    }
+  ]
+}

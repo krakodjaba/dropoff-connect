@@ -1,0 +1,33 @@
+name: Предложить улучшение
+description: Новая функция, UX-улучшение или изменение архитектуры.
+title: "[FEATURE] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую проблему решаем?
+      description: Опишите сценарий пользователя и текущие ограничения.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предлагаемое решение
+      description: Опишите желаемое поведение, UX и возможные альтернативы.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Влияние на безопасность, сеть и совместимость
+      description: Укажите влияние на маршрутизацию, Tor/Xray lifecycle, локальные данные и Android API.
+    validations:
+      required: false
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Критерии приёмки
+      description: Перечислите проверяемые условия, при которых задача считается завершённой.
+    validations:
+      required: true

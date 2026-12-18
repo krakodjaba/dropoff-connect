@@ -1,0 +1,77 @@
+name: Сообщить об ошибке
+description: Воспроизводимая ошибка приложения, импорта, подключения или маршрутизации.
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Не вставляйте subscription URL, UUID, пароли, bridge lines, приватные ключи и полные конфиги. Диагностические логи перед публикацией необходимо проверить и очистить.
+  - type: input
+    id: version
+    attributes:
+      label: Версия приложения / commit
+      placeholder: "0.4.0-p4.x или SHA commit"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Устройство и версия Android
+      placeholder: "Модель, Android version, API level"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Область
+      options:
+        - Импорт профиля / подписки
+        - VLESS / Hysteria2
+        - VPN lifecycle / TUN
+        - Tor / Arti / Bridge / PT
+        - Observatory / проверка узлов
+        - DNS / маршрутизация
+        - UI / настройки
+        - Сборка / установка
+        - Другое
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      description: Укажите минимальную последовательность действий.
+      placeholder: "1. Открыть ...\n2. Выполнить ...\n3. Наблюдать ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Очищенные логи / дополнительные сведения
+      description: Удалите URL подписки, UUID, credentials, bridge lines и персональные IP.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Перед отправкой
+      options:
+        - label: Я проверил существующие Issues.
+          required: true
+        - label: Я удалил из сообщения секреты и персональные данные.
+          required: true
+        - label: Я описал шаги воспроизведения и ожидаемый результат.
+          required: true

@@ -1,0 +1,149 @@
+name: Android CI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-package:
+    # Never execute code from an external fork on the maintainer's self-hosted machine.
+    # Fork PRs require maintainer review and a trusted internal branch before CI.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Uses the dedicated Windows build runner. Keep this runner isolated from personal data.
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify local Android toolchain
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
+            $javaCommand = Get-Command java.exe -ErrorAction SilentlyContinue
+            if (-not $javaCommand) { $javaCommand = Get-Command java -ErrorAction SilentlyContinue }
+            if ($javaCommand) {
+              $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent $javaCommand.Source)
+            }
+          }
+          if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
+            throw 'Installed JDK 21 not found. Set JAVA_HOME or add JDK 21 to the runner account PATH.'
+          }
+          $javaExe = Join-Path $env:JAVA_HOME 'bin\java.exe'
+          # java.exe -version writes to stderr. Windows PowerShell 5.1 turns
+          # native stderr into NativeCommandError when ErrorActionPreference=Stop.
+          # Route it through cmd.exe so version detection remains a normal string.
+          $javaVersion = (& $env:ComSpec /d /c "`"$javaExe`" -version 2>&1" | Out-String)
+          if ($LASTEXITCODE -ne 0) { throw "Unable to execute the installed JDK: $javaVersion" }
+          if ($javaVersion -notmatch 'version "21\.') { throw "JDK 21 required. Detected: $javaVersion" }
+          "JAVA_HOME=$env:JAVA_HOME" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+          if (-not $env:ANDROID_HOME) {
+            $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+          }
+
+          $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+          $adb = Join-Path $env:ANDROID_HOME 'platform-tools\adb.exe'
+          $androidJar = Join-Path $env:ANDROID_HOME 'platforms\android-37.1\android.jar'
+
+          if (-not (Test-Path $adb)) {
+            throw "Android SDK platform-tools are unavailable on the configured runner."
+          }
+          if (-not (Test-Path $androidJar)) {
+            throw "Android SDK Platform API 37.1 is unavailable on the configured runner."
+          }
+
+          Write-Host ($javaVersion.Trim())
+          & $adb version
+
+      - name: Validate PowerShell scripts syntax
+        shell: powershell
+        run: |
+          foreach ($scriptName in @('build-ui.ps1', 'build-arti-android.ps1', 'build-pt-android.ps1', 'collect-device-logs.ps1', 'install-latest-runner-apk.ps1', 'release.ps1', 'setup-release-signing.ps1', 'verify-release-license-bundle.ps1', 'prepare-release-license-bundle.ps1')) {
+            $tokens = $null
+            $parseErrors = $null
+            $scriptPath = Join-Path (Join-Path $PWD 'scripts') $scriptName
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              $scriptPath,
+              [ref]$tokens,
+              [ref]$parseErrors
+            )
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | ForEach-Object {
+              Write-Host ("{0}:{1}: {2} [{3}]" -f $_.Extent.StartLineNumber, $_.Extent.StartColumnNumber, $_.Message, $_.Extent.Text)
+            }
+              throw "PowerShell parser reported $($parseErrors.Count) error(s) in scripts/$scriptName"
+            }
+          }
+
+      - name: Unit tests, Debug APK and native integrity
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\scripts\build-ui.ps1
+          if ($LASTEXITCODE -ne 0) {
+            throw "build-ui.ps1 failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Save minimal build outputs locally
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $buildRoot = Join-Path $env:USERPROFILE 'dropoff-mobile-builds'
+          $buildDir = Join-Path $buildRoot "$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+          $apk = Join-Path $PWD 'app\build\outputs\apk\debug\app-debug.apk'
+          if (-not (Test-Path -LiteralPath $apk)) { throw 'Debug APK was not created.' }
+          $localApk = Join-Path $buildDir 'app-debug.apk'
+          Copy-Item -LiteralPath $apk -Destination $localApk -Force
+          $commit = (& git rev-parse HEAD).Trim()
+          @(
+            "Repository: $env:GITHUB_REPOSITORY"
+            "Commit: $commit"
+            "Workflow run: $env:GITHUB_RUN_ID"
+            "Run attempt: $env:GITHUB_RUN_ATTEMPT"
+            "Built at UTC: $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))"
+          ) | Out-File -FilePath (Join-Path $buildDir 'BUILD-MANIFEST.txt') -Encoding utf8
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $localApk).Hash.ToLowerInvariant()
+          "$hash  app-debug.apk" | Out-File -FilePath (Join-Path $buildDir 'SHA256SUMS.txt') -Encoding ascii
+          $oldBuilds = @(Get-ChildItem -LiteralPath $buildRoot -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^\d+-\d+$' } |
+            Sort-Object LastWriteTimeUtc -Descending |
+            Select-Object -Skip 5)
+          foreach ($oldBuild in $oldBuilds) {
+            Remove-Item -LiteralPath $oldBuild.FullName -Recurse -Force
+          }
+          $artifactDir = Join-Path $PWD '.build\ci-artifact'
+          if (Test-Path -LiteralPath $artifactDir) { Remove-Item -LiteralPath $artifactDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
+          Copy-Item -LiteralPath $apk -Destination (Join-Path $artifactDir 'app-debug.apk')
+          Copy-Item -LiteralPath (Join-Path $buildDir 'BUILD-MANIFEST.txt') -Destination $artifactDir
+          Copy-Item -LiteralPath (Join-Path $buildDir 'SHA256SUMS.txt') -Destination $artifactDir
+
+      - name: Upload minimal Debug APK artifact
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dropoff-mobile-debug-${{ github.run_number }}
+          path: .build/ci-artifact/*
+          if-no-files-found: error
+          retention-days: 7

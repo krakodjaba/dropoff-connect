@@ -1,0 +1,93 @@
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = Split-Path -Parent $PSScriptRoot
+$missing = [System.Collections.Generic.List[string]]::new()
+
+function Require-File([string]$RelativePath) {
+    $path = Join-Path $root $RelativePath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        $missing.Add($RelativePath)
+        return $null
+    }
+    return $path
+}
+
+$gradleBom = Require-File 'app\build\reports\cyclonedx-direct\bom.json'
+$nativeBom = Require-File 'licenses\SBOM\native-transitive.cdx.json'
+$licenseReview = Require-File 'licenses\SBOM\native-license-review.json'
+$approval = Require-File 'licenses\RELEASE_APPROVED.md'
+$artiLicense = Require-File 'licenses\arti-2.9.0\LICENSE-APACHE'
+$lyrebirdLicense = Require-File 'licenses\lyrebird-0.10.1\LICENSE'
+$xrayCommitFile = Require-File 'licenses\xray-core-source.commit'
+$libxrayLicense = Require-File 'licenses\libXray-MIT.txt'
+$xrayLicense = Require-File 'licenses\Xray-core-MPL-2.0.txt'
+
+if ($missing.Count -gt 0) {
+    Write-Host 'Release license gate: BLOCKED. Missing required files:' -ForegroundColor Red
+    $missing | ForEach-Object { Write-Host " - $_" }
+    throw 'Binary redistribution license bundle is incomplete.'
+}
+
+$expectedXrayCommit = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
+$actualXrayCommit = (Get-Content -LiteralPath $xrayCommitFile -Raw).Trim()
+if ($actualXrayCommit -ne $expectedXrayCommit) {
+    throw "Xray-core source pin mismatch: expected $expectedXrayCommit, got $actualXrayCommit"
+}
+
+$gradle = Get-Content -LiteralPath $gradleBom -Raw | ConvertFrom-Json
+if ($gradle.bomFormat -ne 'CycloneDX' -or @($gradle.components).Count -lt 1) {
+    throw 'Gradle CycloneDX SBOM is missing, invalid, or empty.'
+}
+$gradleUnknown = @($gradle.components | Where-Object { -not $_.licenses -or @($_.licenses).Count -eq 0 })
+if ($gradleUnknown.Count -gt 0) {
+    $names = $gradleUnknown | ForEach-Object { $_.name }
+    throw "Gradle SBOM contains components without license metadata: $($names -join ', ')"
+}
+
+$native = Get-Content -LiteralPath $nativeBom -Raw | ConvertFrom-Json
+if ($native.bomFormat -ne 'CycloneDX' -or @($native.components).Count -lt 5) {
+    throw 'Native transitive CycloneDX SBOM is missing, invalid, or implausibly incomplete.'
+}
+$nativeUnknown = @($native.components | Where-Object { -not $_.licenses -or @($_.licenses).Count -eq 0 })
+if ($nativeUnknown.Count -gt 0) {
+    $names = $nativeUnknown | ForEach-Object { $_.name }
+    throw "Native SBOM contains components without license metadata: $($names -join ', ')"
+}
+
+$review = Get-Content -LiteralPath $licenseReview -Raw | ConvertFrom-Json
+if ($review.status -ne 'approved' -or [int]$review.unknownLicenseCount -ne 0 -or [int]$review.unapprovedLicenseCount -ne 0) {
+    throw 'Native dependency license review is not approved or still contains unknown/unapproved licenses.'
+}
+
+$approvalText = Get-Content -LiteralPath $approval -Raw
+if ($approvalText -notmatch '(?m)^Decision:\s*APPROVED\s*$' -or
+    $approvalText -notmatch '(?m)^Reviewer:\s*\S+' -or
+    $approvalText -notmatch '(?m)^Unknown license count:\s*0\s*$' -or
+    $approvalText -notmatch '(?m)^Xray-core exact MPL source attached to release:\s*yes\s*$') {
+    throw 'Human binary redistribution approval is incomplete.'
+}
+
+$artiText = Get-Content -LiteralPath $artiLicense -Raw
+if ($artiText -notmatch 'Apache License' -or $artiText -notmatch 'Version 2\.0') {
+    throw 'Arti Apache-2.0 license text is invalid or does not match the selected license.'
+}
+$lyrebirdText = Get-Content -LiteralPath $lyrebirdLicense -Raw
+if ($lyrebirdText -notmatch 'Copyright \(c\) 2023, The Tor Project' -or
+    $lyrebirdText -notmatch 'Copyright \(c\) 2012 The Go Authors' -or
+    $lyrebirdText -notmatch 'Redistribution and use in source and binary forms' -or
+    $lyrebirdText -notmatch 'Redistributions in binary form' -or
+    $lyrebirdText -notmatch 'Neither the name') {
+    throw 'Lyrebird BSD-2/BSD-3 license notices are invalid or incomplete.'
+}
+if ((Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Mozilla Public License' -or
+    (Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Version 2\.0') {
+    throw 'Xray-core MPL-2.0 license text is invalid.'
+}
+if ((Get-Content -LiteralPath $libxrayLicense -Raw) -notmatch 'Permission is hereby granted') {
+    throw 'libXray MIT license text is invalid.'
+}
+
+Write-Host "Release license gate passed. Gradle components: $(@($gradle.components).Count); native components: $(@($native.components).Count)." -ForegroundColor Green
