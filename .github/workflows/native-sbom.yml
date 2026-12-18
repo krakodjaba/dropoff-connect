@@ -87,7 +87,11 @@ jobs:
             licenses/SBOM/libxray-nonshipped-native-abis.txt
             licenses/SBOM/lyrebird-module-license-inventory.json
             licenses/SBOM/NATIVE-SBOM-MANIFEST.txt
-            licenses/SBOM/upstream-licenses/**
+            licenses/SBOM/upstream-licenses/arti-dependencies/**
+            licenses/SBOM/upstream-licenses/arti-2.9.0/**
+            licenses/SBOM/upstream-licenses/lyrebird-dependencies/**
+            licenses/SBOM/upstream-licenses/lyrebird-0.10.1/**
+            licenses/SBOM/upstream-licenses/libxray-aar/**
             licenses/arti-2.9.0/**
             licenses/lyrebird-0.10.1/**
           if-no-files-found: error
