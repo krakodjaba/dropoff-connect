@@ -33,7 +33,10 @@ $licenseReview = Require-File 'licenses\SBOM\native-license-review.json'
 $approval = Require-File 'licenses\RELEASE_APPROVED.md'
 $artiLicense = Require-File 'licenses\arti-2.9.0\LICENSE-APACHE'
 $artiMitLicense = Require-File 'licenses\arti-2.9.0\LICENSE-MIT'
+$artiMetadataFile = Require-File 'licenses\SBOM\arti-cargo-metadata.json'
+$artiLicenseInventoryFile = Require-File 'licenses\SBOM\arti-crate-license-inventory.json'
 $lyrebirdLicense = Require-File 'licenses\lyrebird-0.10.1\LICENSE'
+$lyrebirdLicenseInventoryFile = Require-File 'licenses\SBOM\lyrebird-module-license-inventory.json'
 $xrayCommitFile = Require-File 'licenses\xray-core-source.commit'
 $libxrayLicense = Require-File 'licenses\libXray-MIT.txt'
 $xrayLicense = Require-File 'licenses\Xray-core-MPL-2.0.txt'
@@ -63,6 +66,37 @@ if ($gradleUnknown.Count -gt 0) {
 $native = Get-Content -LiteralPath $nativeBom -Raw | ConvertFrom-Json
 if ($native.bomFormat -ne 'CycloneDX' -or @($native.components).Count -lt 5) {
     throw 'Native transitive CycloneDX SBOM is missing, invalid, or implausibly incomplete.'
+}
+
+$artiMetadataDigest = Get-CanonicalTextSha256 $artiMetadataFile
+$artiInventory = Get-Content -LiteralPath $artiLicenseInventoryFile -Raw | ConvertFrom-Json
+$lyrebirdInventory = Get-Content -LiteralPath $lyrebirdLicenseInventoryFile -Raw | ConvertFrom-Json
+if (@($artiInventory).Count -lt 1 -or @($lyrebirdInventory).Count -lt 1) {
+    throw 'Arti or Lyrebird transitive license inventory is empty.'
+}
+$artiMissingLicenseFiles = @($artiInventory | Where-Object { [int]$_.licenseFileCount -lt 1 })
+$lyrebirdMissingLicenseFiles = @($lyrebirdInventory | Where-Object { [int]$_.licenseFileCount -lt 1 })
+if ($artiMissingLicenseFiles.Count -gt 0) {
+    $names = $artiMissingLicenseFiles | ForEach-Object { "$($_.package)@$($_.version)" }
+    throw "Arti crates are missing captured upstream license files: $($names -join ', ')"
+}
+if ($lyrebirdMissingLicenseFiles.Count -gt 0) {
+    $names = $lyrebirdMissingLicenseFiles | ForEach-Object { "$($_.module)@$($_.version)" }
+    throw "Lyrebird Go modules are missing captured upstream license files: $($names -join ', ')"
+}
+$nativeProperties = @($native.metadata.properties)
+$expectedInventoryDigests = @(
+    @{ name = 'dropoff:arti-cargo-metadata-sha256'; value = $artiMetadataDigest },
+    @{ name = 'dropoff:arti-license-inventory-sha256'; value = (Get-CanonicalTextSha256 $artiLicenseInventoryFile) },
+    @{ name = 'dropoff:lyrebird-license-inventory-sha256'; value = (Get-CanonicalTextSha256 $lyrebirdLicenseInventoryFile) }
+)
+foreach ($expectedDigest in $expectedInventoryDigests) {
+    $matchingProperty = @($nativeProperties | Where-Object {
+        $_.name -eq $expectedDigest.name -and [string]$_.value -eq $expectedDigest.value
+    })
+    if ($matchingProperty.Count -ne 1) {
+        throw "Native SBOM is not bound to license evidence file: $($expectedDigest.name)"
+    }
 }
 $nativeUnknown = @($native.components | Where-Object {
     if ([string]$_.type -eq 'file') { return $false }
@@ -182,13 +216,17 @@ $gradleBomHash = Get-CanonicalTextSha256 $gradleBom
 $approvalText = Get-Content -LiteralPath $approval -Raw
 $approvedNativeHash = [regex]::Match($approvalText, '(?m)^Native SBOM SHA-256:\s*([0-9a-f]{64})\s*$')
 $approvedGradleHash = [regex]::Match($approvalText, '(?m)^Gradle SBOM SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedArtiInventoryHash = [regex]::Match($approvalText, '(?m)^Arti license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedLyrebirdInventoryHash = [regex]::Match($approvalText, '(?m)^Lyrebird license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
 if ($approvalText -notmatch '(?m)^Decision:\s*APPROVED\s*$' -or
     $approvalText -notmatch '(?m)^Reviewer:\s*\S+' -or
     $approvalText -notmatch '(?m)^Unknown license count:\s*0\s*$' -or
     $approvalText -notmatch '(?m)^Unapproved license count:\s*0\s*$' -or
     $approvalText -notmatch '(?m)^Xray-core exact MPL source attached to release:\s*yes\s*$' -or
     -not $approvedNativeHash.Success -or $approvedNativeHash.Groups[1].Value -ne $nativeBomHash -or
-    -not $approvedGradleHash.Success -or $approvedGradleHash.Groups[1].Value -ne $gradleBomHash) {
+    -not $approvedGradleHash.Success -or $approvedGradleHash.Groups[1].Value -ne $gradleBomHash -or
+    -not $approvedArtiInventoryHash.Success -or $approvedArtiInventoryHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $artiLicenseInventoryFile) -or
+    -not $approvedLyrebirdInventoryHash.Success -or $approvedLyrebirdInventoryHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $lyrebirdLicenseInventoryFile)) {
     throw 'Human binary redistribution approval is incomplete or is not bound to the exact Gradle/native SBOM digests.'
 }
 
