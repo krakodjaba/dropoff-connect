@@ -90,11 +90,35 @@ if ($actualXrayCommit -ne $expectedXrayCommit) {
     throw "Xray-core source pin mismatch: expected $expectedXrayCommit, got $actualXrayCommit"
 }
 
+function Test-UnresolvedLicenseEntries($Entries) {
+    foreach ($entry in @($Entries)) {
+        $licenseId = ''
+        $licenseName = ''
+        if ($entry.PSObject.Properties['license'] -and $entry.license) {
+            $licenseId = [string]$entry.license.id
+            $licenseName = [string]$entry.license.name
+        } else {
+            $licenseId = [string]$entry.id
+            $licenseName = [string]$entry.name
+        }
+        $expression = [string]$entry.expression
+        foreach ($candidate in @($licenseId, $licenseName, $expression)) {
+            if ($candidate -match '(?i)(^|[\s()])(?:NOASSERTION|NONE|UNLICENSED|UNKNOWN|UNSPECIFIED)(?=$|[\s()])') {
+                return $true
+            }
+        }
+    }
+    return $false
+}
+
 $gradle = Get-Content -LiteralPath $gradleBom -Raw | ConvertFrom-Json
 if ($gradle.bomFormat -ne 'CycloneDX' -or @($gradle.components).Count -lt 1) {
     throw 'Gradle CycloneDX SBOM is missing, invalid, or empty.'
 }
-$gradleUnknown = @($gradle.components | Where-Object { -not $_.licenses -or @($_.licenses).Count -eq 0 })
+$gradleUnknown = @($gradle.components | Where-Object {
+    $licenses = @($_.licenses)
+    $licenses.Count -eq 0 -or (Test-UnresolvedLicenseEntries $licenses)
+})
 if ($gradleUnknown.Count -gt 0) {
     $names = $gradleUnknown | ForEach-Object { $_.name }
     throw "Gradle SBOM contains components without license metadata: $($names -join ', ')"
@@ -170,13 +194,14 @@ $nativeUnknown = @($native.components | Where-Object {
     if ([string]$_.type -eq 'file') { return $false }
     $licenseProperty = $_.PSObject.Properties['licenses']
     $evidenceProperty = $_.PSObject.Properties['evidence']
-    $declared = $licenseProperty -and @($licenseProperty.Value).Count -gt 0
-    $evidence = $false
+    $declaredLicenses = if ($licenseProperty) { @($licenseProperty.Value) } else { @() }
+    $evidenceLicenses = @()
     if ($evidenceProperty -and $evidenceProperty.Value) {
-        $evidenceLicenses = $evidenceProperty.Value.PSObject.Properties['licenses']
-        $evidence = $evidenceLicenses -and @($evidenceLicenses.Value).Count -gt 0
+        $evidenceLicenseProperty = $evidenceProperty.Value.PSObject.Properties['licenses']
+        if ($evidenceLicenseProperty) { $evidenceLicenses = @($evidenceLicenseProperty.Value) }
     }
-    -not $declared -and -not $evidence
+    ($declaredLicenses.Count -eq 0 -and $evidenceLicenses.Count -eq 0) -or
+        (Test-UnresolvedLicenseEntries (@($declaredLicenses) + @($evidenceLicenses)))
 })
 
 # Independently validate the aggregate dependency graph at release time.
