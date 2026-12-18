@@ -142,7 +142,7 @@ jobs:
           $releaseApk = Join-Path $out 'dropoff-connect-release.apk'
           Copy-Item $apk $releaseApk
           $releaseApkHash = (Get-FileHash -LiteralPath $releaseApk -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-mobile-release.apk"
+          Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-connect-release.apk"
           Copy-Item '.\app\build\reports\cyclonedx-direct\bom.json' (Join-Path $out 'gradle-runtime.cdx.json')
           Copy-Item '.\licenses\SBOM\native-transitive.cdx.json' (Join-Path $out 'native-transitive.cdx.json')
           Copy-Item '.\docs\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
@@ -180,7 +180,7 @@ jobs:
             'X-GitHub-Api-Version' = '2022-11-28'
           }
           $body = @"
-          DROP//OFF Mobile $($env:DROP_OFF_RELEASE_VERSION)
+          DROP//OFF Connect $($env:DROP_OFF_RELEASE_VERSION)
 
           This release was built from reviewed main commit $($env:DROP_OFF_RELEASE_COMMIT).
           The APK is production-signed; its signer fingerprint is recorded in BUILD-MANIFEST.txt.
