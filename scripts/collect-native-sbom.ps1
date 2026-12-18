@@ -113,6 +113,10 @@ function Copy-LicenseFiles([string]$SourceDirectory, [string]$DestinationDirecto
 Require-Command 'cargo'
 Require-Command 'git'
 Require-Command 'rustc'
+$rustcVersionOutput = (& rustc --version 2>&1 | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($rustcVersionOutput)) { throw 'Unable to identify the Rust compiler version.' }
+$cargoVersionOutput = (& cargo --version 2>&1 | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($cargoVersionOutput)) { throw 'Unable to identify the Cargo version.' }
 New-Item -ItemType Directory -Force -Path $OutputDirectory, $toolRoot, $sourceRoot, $downloadRoot, $goBin, $cargoHome | Out-Null
 
 # Remove stale generated outputs while preserving the human-maintained SBOM README.
@@ -931,6 +935,8 @@ $nativeBom = [ordered]@{
             licenses = @(@{ license = @{ id = 'Apache-2.0' } })
         }
         properties = @(
+            @{ name = 'dropoff:rustc-version'; value = $rustcVersionOutput },
+            @{ name = 'dropoff:cargo-version'; value = $cargoVersionOutput },
             @{ name = 'dropoff:arti-version'; value = $artiVersion },
             @{ name = 'dropoff:arti-target'; value = $artiTarget },
             @{ name = 'dropoff:arti-features'; value = $artiFeatures },
@@ -1012,6 +1018,8 @@ Copy-LicenseFiles -SourceDirectory $artiSource.FullName -DestinationDirectory $r
 Copy-LicenseFiles -SourceDirectory $lyrebirdRoot -DestinationDirectory $repoLyrebirdLicenseDir -Recurse
 
 @(
+    "Rust compiler: $rustcVersionOutput"
+    "Cargo: $cargoVersionOutput"
     "Arti version: $artiVersion"
     "Arti target: $artiTarget"
     "Arti features: $artiFeatures"
