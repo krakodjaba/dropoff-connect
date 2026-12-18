@@ -71,10 +71,12 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\gradlew.bat :app:cyclonedxBom --console=plain
-          if ($LASTEXITCODE -ne 0) { throw 'CycloneDX Gradle SBOM generation failed.' }
+          & .\gradlew.bat :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts --console=plain
+          if ($LASTEXITCODE -ne 0) { throw 'Gradle SBOM or runtime license inventory generation failed.' }
           $bom = '.\app\build\reports\cyclonedx\bom.json'
+          $licenseInventory = '.\licenses\SBOM\gradle-runtime-license-inventory.json'
           if (-not (Test-Path $bom)) { throw "Gradle SBOM was not generated: $bom" }
+          if (-not (Test-Path $licenseInventory)) { throw "Gradle runtime license inventory was not generated: $licenseInventory" }
 
       - name: Enforce binary redistribution license gate
         shell: powershell
