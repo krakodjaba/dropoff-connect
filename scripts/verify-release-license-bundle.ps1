@@ -76,6 +76,27 @@ $nativeUnknown = @($native.components | Where-Object {
     }
     -not $declared -and -not $evidence
 })
+
+# Independently validate the aggregate dependency graph at release time.
+$nativeRefs = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$allNativeComponents = @($native.components) + @($native.metadata.component)
+foreach ($component in $allNativeComponents) {
+    $ref = [string]$component.'bom-ref'
+    if ([string]::IsNullOrWhiteSpace($ref) -or -not $nativeRefs.Add($ref)) {
+        throw "Native SBOM has a missing or duplicate component bom-ref: $ref"
+    }
+}
+foreach ($edge in @($native.dependencies)) {
+    if (-not $nativeRefs.Contains([string]$edge.ref)) {
+        throw "Native SBOM dependency references an unknown component: $($edge.ref)"
+    }
+    foreach ($childRef in @($edge.dependsOn)) {
+        if (-not $nativeRefs.Contains([string]$childRef)) {
+            throw "Native SBOM dependency edge points to an unknown component: $($edge.ref) -> $childRef"
+        }
+    }
+}
+
 if ($nativeUnknown.Count -gt 0) {
     $names = $nativeUnknown | ForEach-Object { $_.name }
     throw "Native SBOM contains components without license metadata: $($names -join ', ')"
@@ -117,13 +138,17 @@ foreach ($ref in $reviewRefSet) {
     if (-not $componentRefSet.Contains($ref)) { throw "License review contains unknown component: $ref" }
 }
 
+$unknownCountProperty = $review.PSObject.Properties['unknownLicenseCount']
 $unapprovedCountProperty = $review.PSObject.Properties['unapprovedLicenseCount']
+if (-not $unknownCountProperty -or $null -eq $unknownCountProperty.Value) {
+    throw 'Native license review must explicitly record unknownLicenseCount.'
+}
 if (-not $unapprovedCountProperty -or $null -eq $unapprovedCountProperty.Value) {
     throw 'Native license review must explicitly record unapprovedLicenseCount: 0.'
 }
 if ($review.status -ne 'approved' -or
-    [int]$review.unknownLicenseCount -ne $nativeUnknown.Count -or
-    [int]$review.unknownLicenseCount -ne 0 -or
+    [int]$unknownCountProperty.Value -ne $nativeUnknown.Count -or
+    [int]$unknownCountProperty.Value -ne 0 -or
     [int]$unapprovedCountProperty.Value -ne 0) {
     throw 'Native dependency license review is not approved or still contains unknown/unapproved licenses.'
 }
