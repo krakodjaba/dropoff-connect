@@ -54,6 +54,7 @@ Copy-Item -LiteralPath (Join-Path $root 'licenses') -Destination (Join-Path $bun
 foreach ($internalReadme in @(
     (Join-Path (Join-Path $bundleRoot 'licenses') 'README.md'),
     (Join-Path (Join-Path (Join-Path $bundleRoot 'licenses') 'SBOM') 'README.md'),
+    (Join-Path (Join-Path (Join-Path $bundleRoot 'licenses') 'SBOM') 'native-direct-components.cdx.json'),
     (Join-Path (Join-Path $bundleRoot 'licenses') 'THIRD_PARTY_NOTICES.md')
 )) {
     if (Test-Path -LiteralPath $internalReadme -PathType Leaf) {
