@@ -35,19 +35,27 @@ jobs:
           rustc --version
           git --version
 
-      - name: Validate PowerShell collector syntax
+      - name: Validate release PowerShell syntax
         shell: powershell
         run: |
-          $tokens = $null
-          $errors = $null
-          $null = [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PWD 'scripts\collect-native-sbom.ps1'),
-            [ref]$tokens,
-            [ref]$errors
+          $scripts = @(
+            'scripts\collect-native-sbom.ps1',
+            'scripts\verify-release-license-bundle.ps1',
+            'scripts\prepare-release-license-bundle.ps1',
+            'scripts\release.ps1'
           )
-          if ($errors.Count -gt 0) {
-            $errors | ForEach-Object { Write-Host "$($_.Extent.StartLineNumber): $($_.Message)" }
-            throw 'Native SBOM collector has PowerShell syntax errors.'
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $script),
+              [ref]$tokens,
+              [ref]$errors
+            )
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Host "$script:$($_.Extent.StartLineNumber): $($_.Message)" }
+              throw "PowerShell syntax validation failed: $script"
+            }
           }
 
       - name: Collect native SBOM and upstream license texts
