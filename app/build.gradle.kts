@@ -295,7 +295,8 @@ fun verifyLicenseInventoryInApk(zip: ZipFile, inventoryFile: java.io.File, inven
     check(inventoryFile.isFile) {
         "Required ${inventoryName} license inventory is missing: ${inventoryFile.absolutePath}"
     }
-    val entries = groovy.json.JsonSlurper().parse(inventoryFile) as? List<*>
+    val inventoryJson = inventoryFile.readText(Charsets.UTF_8).removePrefix("\uFEFF")
+    val entries = groovy.json.JsonSlurper().parseText(inventoryJson) as? List<*>
         ?: error("${inventoryName} license inventory is not a JSON array.")
     check(entries.isNotEmpty()) { "${inventoryName} license inventory is empty." }
     entries.forEach { rawEntry ->
