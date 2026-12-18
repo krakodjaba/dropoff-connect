@@ -354,6 +354,7 @@ if ($pendingReviews.Count -gt 0) {
 $gradleBomHash = Get-CanonicalTextSha256 $gradleBom
 $approvalText = Get-Content -LiteralPath $approval -Raw
 $approvedNativeHash = [regex]::Match($approvalText, '(?m)^Native SBOM SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedNativeReviewHash = [regex]::Match($approvalText, '(?m)^Native license review SHA-256:\s*([0-9a-f]{64})\s*$')
 $approvedGradleHash = [regex]::Match($approvalText, '(?m)^Gradle SBOM SHA-256:\s*([0-9a-f]{64})\s*$')
 $approvedArtiInventoryHash = [regex]::Match($approvalText, '(?m)^Arti license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
 $approvedLyrebirdInventoryHash = [regex]::Match($approvalText, '(?m)^Lyrebird license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
@@ -365,6 +366,7 @@ if ($approvalText -notmatch '(?m)^Decision:\s*APPROVED\s*$' -or
     $approvalText -notmatch '(?m)^Unapproved license count:\s*0\s*$' -or
     $approvalText -notmatch '(?m)^Xray-core exact MPL source attached to release:\s*yes\s*$' -or
     -not $approvedNativeHash.Success -or $approvedNativeHash.Groups[1].Value -ne $nativeBomHash -or
+    -not $approvedNativeReviewHash.Success -or $approvedNativeReviewHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $licenseReview) -or
     -not $approvedGradleHash.Success -or $approvedGradleHash.Groups[1].Value -ne $gradleBomHash -or
     -not $approvedArtiInventoryHash.Success -or $approvedArtiInventoryHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $artiLicenseInventoryFile) -or
     -not $approvedLyrebirdInventoryHash.Success -or $approvedLyrebirdInventoryHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $lyrebirdLicenseInventoryFile) -or
