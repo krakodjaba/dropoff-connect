@@ -63,6 +63,7 @@ function Test-LicenseInventoryFiles($Inventory, [string]$InventoryName) {
     }
 }
 
+$firstPartyLicense = Require-File 'LICENSE'
 $gradleBom = Require-File 'app\build\reports\cyclonedx\bom.json'
 $nativeBom = Require-File 'licenses\SBOM\native-transitive.cdx.json'
 $licenseReview = Require-File 'licenses\SBOM\native-license-review.json'
@@ -100,8 +101,19 @@ if ($gradleUnknown.Count -gt 0) {
 }
 
 $native = Get-Content -LiteralPath $nativeBom -Raw | ConvertFrom-Json
-if ($native.bomFormat -ne 'CycloneDX' -or @($native.components).Count -lt 5) {
+if ($native.bomFormat -ne 'CycloneDX' -or
+    @($native.components).Count -lt 5 -or
+    -not $native.metadata -or
+    -not $native.metadata.component) {
     throw 'Native transitive CycloneDX SBOM is missing, invalid, or implausibly incomplete.'
+}
+$nativeRootLicenses = @($native.metadata.component.licenses)
+if (-not ($nativeRootLicenses | Where-Object { $_.license.id -eq 'Apache-2.0' })) {
+    throw 'Native SBOM root component must declare the first-party Apache-2.0 license.'
+}
+if ((Get-Content -LiteralPath $firstPartyLicense -Raw) -notmatch 'Apache License' -or
+    (Get-Content -LiteralPath $firstPartyLicense -Raw) -notmatch 'Version 2\.0') {
+    throw 'First-party Apache-2.0 LICENSE text is missing or invalid.'
 }
 
 $artiMetadataDigest = Get-CanonicalTextSha256 $artiMetadataFile
