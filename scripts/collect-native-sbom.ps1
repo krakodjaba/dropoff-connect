@@ -262,13 +262,16 @@ foreach ($nativeFile in $aarNativeFiles) {
     }
     $relative = $nativeFile.FullName.Substring($aarExtract.Length).TrimStart('\').Replace('\','/')
     $aarBomComponents += [pscustomobject]@{
-        type = 'file'
+        type = if ($goInfoExit -eq 0 -and $goInfo -match '(?m)^\s*path\s+') { 'file' } else { 'library' }
         name = $nativeFile.Name
         version = $libXrayVersion
         'bom-ref' = "urn:dropoff:libxray:$($nativeFile.Name):$($nativeFile.BaseName)"
         hashes = @(@{ alg = 'SHA-256'; content = (Get-Sha256 $nativeFile.FullName) })
         purl = "pkg:generic/libxray/$($nativeFile.BaseName)@$libXrayVersion"
-        properties = @(@{ name = 'dropoff:archive-path'; value = $relative })
+        properties = @(
+            @{ name = 'dropoff:archive-path'; value = $relative },
+            @{ name = 'dropoff:license-scope'; value = if ($goInfoExit -eq 0 -and $goInfo -match '(?m)^\s*path\s+') { 'go-buildinfo-components-included-in-sbom' } else { 'opaque-native-payload-requires-manual-provenance-and-license-review' } }
+        )
     }
 }
 $aarComponent = [pscustomobject]@{
@@ -299,22 +302,25 @@ foreach ($document in $documents) {
 $components += $aarBomComponents
 $components += @(
     [pscustomobject]@{
-        type = 'application'
+        type = 'file'
         name = 'Arti Android runtime executable'
         version = $artiVersion
         'bom-ref' = "pkg:generic/arti-android@$artiVersion"
         purl = "pkg:generic/arti-android@$artiVersion"
         hashes = @(@{ alg = 'SHA-256'; content = (Get-Sha256 (Join-Path $root 'app\src\main\jniLibs\arm64-v8a\libarti.so')) })
-        licenses = @(@{ expression = 'Apache-2.0 OR MIT' })
+        properties = @(@{ name = 'dropoff:license-scope'; value = 'artifact-hash-only; underlying crate licenses are represented by the Arti dependency components' })
     },
     [pscustomobject]@{
-        type = 'application'
+        type = 'file'
         name = 'Lyrebird Android runtime executable'
         version = $lyrebirdVersion
         'bom-ref' = "pkg:generic/lyrebird-android@$lyrebirdVersion"
         purl = "pkg:generic/lyrebird-android@$lyrebirdVersion"
         hashes = @(@{ alg = 'SHA-256'; content = (Get-Sha256 (Join-Path $root 'app\src\main\jniLibs\arm64-v8a\liblyrebird.so')) })
-        properties = @(@{ name = 'dropoff:upstream-commit'; value = $lyrebirdCommit })
+        properties = @(
+            @{ name = 'dropoff:upstream-commit'; value = $lyrebirdCommit },
+            @{ name = 'dropoff:license-scope'; value = 'artifact-hash-only; underlying Go module licenses are represented by the Lyrebird dependency components' }
+        )
     }
 )
 $uniqueComponents = @{}
@@ -391,14 +397,17 @@ foreach ($component in $nativeBom.components) {
     } else { @() }
     $hasDeclared = $declaredLicenses.Count -gt 0
     $hasEvidence = $evidenceLicenses.Count -gt 0
+    $isArtifactFile = ([string]$component.type -eq 'file')
     $reviewItems += [pscustomobject]@{
         bomRef = [string]$component.'bom-ref'
         name = [string]$component.name
         version = [string]$component.version
         declaredLicenses = $declaredLicenses
         detectedLicenseEvidence = $evidenceLicenses
-        reviewStatus = 'pending'
-        reason = if (-not $hasDeclared -and -not $hasEvidence) {
+        reviewStatus = if ($isArtifactFile) { 'not-applicable' } else { 'pending' }
+        reason = if ($isArtifactFile) {
+            'Binary artifact hash only; licensing obligations are reviewed through its source/dependency components.'
+        } elseif (-not $hasDeclared -and -not $hasEvidence) {
             'No declared SPDX license or detected license evidence; manual source review required.'
         } elseif ($hasEvidence -and -not $hasDeclared) {
             'Detected license evidence must be verified against exact upstream source before assertion.'
@@ -413,7 +422,7 @@ $licenseReview = [ordered]@{
     status = 'pending-human-review'
     nativeSbomSha256 = Get-Sha256 $nativeBomPath
     componentCount = @($nativeBom.components).Count
-    unknownLicenseCount = @($reviewItems | Where-Object { $_.declaredLicenses.Count -eq 0 -and $_.detectedLicenseEvidence.Count -eq 0 }).Count
+    unknownLicenseCount = @($reviewItems | Where-Object { $_.reviewStatus -ne 'not-applicable' -and $_.declaredLicenses.Count -eq 0 -and $_.detectedLicenseEvidence.Count -eq 0 }).Count
     unapprovedLicenseCount = $null
     note = 'This report is an inventory and review queue, not legal approval. License evidence must be verified against exact upstream source and binary provenance.'
     reviewItems = $reviewItems
