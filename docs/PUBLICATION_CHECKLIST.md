@@ -28,22 +28,22 @@
 - [x] Реализован native/transitive CycloneDX collector для Arti, Lyrebird и libXray AAR; PR validation запускает его на ephemeral Windows runner. Официальный inventory с `main` и human review остаются release blockers.
 - [x] Добавлен экран приложения «Открытые лицензии»; Gradle вкладывает известные license assets в APK, Release integrity task проверяет их наличие.
 - [x] Реализовано извлечение Arti/Lyrebird/Go module/libXray и Gradle runtime LICENSE/NOTICE/COPYING текстов, SHA-256 inventory, APK asset verification и notices-bundle preparation. Успешный CI run и официальный main artifact ещё должны быть подтверждены.
-- [ ] Опубликовать исходный код Xray-core соответствующей версии/commit вместе с MPL-2.0 notices и инструкцией получения для пользователей бинарного приложения.
+- [x] Release workflow формирует pinned Xray-core source archive и SHA-256 рядом с MPL-2.0 notices. [ ] Проверить официальный generated artifact перед публикацией.
 - [ ] Проверка redaction логов и отсутствие секретов в artifacts.
 - [ ] Privacy notice: какие данные остаются локально, какие передаются провайдеру.
 
 ## Релиз
 
 - [x] Добавлен локальный signing bootstrap и загрузка keystore в GitHub Actions Secrets.
-- [ ] Создать production keystore на машине владельца, проверить две offline backup-копии и загрузить secrets.
+- [x] Создан постоянный production keystore v2, fingerprint закреплён, пять signing secrets загружены в `production` environment. [ ] Подтвердить две зашифрованные offline backup-копии keystore и паролей.
 - [x] Добавлен tag-triggered Release workflow с production environment и certificate fingerprint pin.
-- [ ] Настроить GitHub `production` environment approvals и tag ruleset.
+- [x] `production` environment ограничен тегами `v*`; tag ruleset активен и блокирует update/delete. Required reviewers намеренно отключены по решению оператора; администраторский bypass environment оставлен включённым.
 - [ ] Выполнить Release build с production signing на TWS runner.
 - [ ] Проверка подписи, versionCode, SHA-256 и соответствия source commit.
 - [ ] Workflow публикует только Release APK, не Debug APK.
 - [x] Добавлен fail-closed license gate для tag workflow.
-- [x] Native SBOM и upstream license collector реализованы; release gate сверяет review queue, SBOM/inventory digests, license texts и source pins. [ ] Выполнить успешную PR validation и официальный main run; [ ] провести human review; [ ] создать digest-bound `licenses/RELEASE_APPROVED.md`. Gate намеренно блокирует публикацию до этих действий.
-- [ ] Changelog, release notes, source archive и checksums.
+- [x] Native SBOM и upstream license collector реализованы; `native-sbom.yml` формирует также Gradle runtime SBOM/inventory одним main-branch artifact. Release gate сверяет review queue, SBOM/inventory digests, license texts и source pins. [ ] Успешно пройти PR validation и официальный main run; [ ] commit generated evidence; [ ] провести human review; [ ] создать digest-bound `licenses/RELEASE_APPROVED.md`. Gate намеренно блокирует публикацию до этих действий.
+- [ ] Подготовить changelog и release notes. [x] Release workflow генерирует source archive, SHA256SUMS и BUILD-MANIFEST.
 - [ ] Проверка установки/обновления поверх предыдущей версии без потери профилей.
 - [ ] Проверка удаления и миграции данных.
 
