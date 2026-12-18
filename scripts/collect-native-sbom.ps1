@@ -65,14 +65,21 @@ function Test-UnresolvedLicenseEntries($Entries) {
     foreach ($entry in @($Entries)) {
         $licenseId = ''
         $licenseName = ''
-        if ($entry.PSObject.Properties['license'] -and $entry.license) {
-            $licenseId = [string]$entry.license.id
-            $licenseName = [string]$entry.license.name
+        $licenseObjectProperty = $entry.PSObject.Properties['license']
+        if ($licenseObjectProperty -and $licenseObjectProperty.Value) {
+            $licenseObject = $licenseObjectProperty.Value
+            $idProperty = $licenseObject.PSObject.Properties['id']
+            $nameProperty = $licenseObject.PSObject.Properties['name']
+            if ($idProperty) { $licenseId = [string]$idProperty.Value }
+            if ($nameProperty) { $licenseName = [string]$nameProperty.Value }
         } else {
-            $licenseId = [string]$entry.id
-            $licenseName = [string]$entry.name
+            $idProperty = $entry.PSObject.Properties['id']
+            $nameProperty = $entry.PSObject.Properties['name']
+            if ($idProperty) { $licenseId = [string]$idProperty.Value }
+            if ($nameProperty) { $licenseName = [string]$nameProperty.Value }
         }
-        $expression = [string]$entry.expression
+        $expressionProperty = $entry.PSObject.Properties['expression']
+        $expression = if ($expressionProperty) { [string]$expressionProperty.Value } else { '' }
         foreach ($candidate in @($licenseId, $licenseName, $expression)) {
             if ($candidate -match '(?i)(^|[\s()])(?:NOASSERTION|NONE|UNLICENSED|UNKNOWN|UNSPECIFIED)(?=$|[\s()])') {
                 return $true
@@ -81,7 +88,6 @@ function Test-UnresolvedLicenseEntries($Entries) {
     }
     return $false
 }
-
 function Copy-LicenseFiles([string]$SourceDirectory, [string]$DestinationDirectory, [switch]$Recurse) {
     New-Item -ItemType Directory -Force -Path $DestinationDirectory | Out-Null
     $items = if ($Recurse) {
