@@ -133,16 +133,12 @@ if (-not $sourceReady) {
     }
 
     if (-not $sourceReady) {
-        $archivePath = Join-Path $DownloadRoot "lyrebird-$LyrebirdVersion.zip"
+        $archivePath = Join-Path $DownloadRoot "lyrebird-$LyrebirdExpectedCommit.zip"
         $archiveReady = $false
-        $operatorSuppliedArchive = $false
-        if ($env:LYREBIRD_SOURCE_ARCHIVE -and (Test-Path $env:LYREBIRD_SOURCE_ARCHIVE)) {
-            Copy-Item -LiteralPath $env:LYREBIRD_SOURCE_ARCHIVE -Destination $archivePath -Force
-            $archiveReady = $true
-            $operatorSuppliedArchive = $true
-            Write-Host 'Using user-supplied Lyrebird source archive; validating project layout.' -ForegroundColor Yellow
-        } else {
-            $curl = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
+        if ($env:LYREBIRD_SOURCE_ARCHIVE) {
+            throw 'Operator-supplied Lyrebird archives are disabled: production builds require the official immutable commit archive.'
+        }
+        $curl = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
             for ($attempt = 1; $attempt -le 3 -and -not $archiveReady; $attempt++) {
                 if (Test-Path $archivePath) { Remove-Item -Force $archivePath }
                 Write-Host "Downloading official Lyrebird tag archive (attempt $attempt/3)..." -ForegroundColor Cyan
@@ -167,10 +163,9 @@ if (-not $sourceReady) {
                     if ($attempt -lt 3) { Start-Sleep -Seconds (3 * $attempt) }
                 }
             }
-        }
 
         if (-not $archiveReady) {
-            throw "Unable to fetch official Lyrebird ${LyrebirdVersion}: Git clone failed after 3 attempts and the official tag archive could not be downloaded. Check access to gitlab.torproject.org, or set LYREBIRD_SOURCE_ARCHIVE to a ZIP of the exact official $LyrebirdVersion tag."
+            throw "Unable to fetch official Lyrebird commit $LyrebirdExpectedCommit: Git clone failed after 3 attempts and the immutable commit archive could not be downloaded. Check access to gitlab.torproject.org."
         }
 
         $extractRoot = Join-Path $BuildRoot 'source-archive-extract'
@@ -184,8 +179,7 @@ if (-not $sourceReady) {
             if (-not $goMod) { throw 'Downloaded archive does not contain the expected Lyrebird go.mod and cmd/lyrebird source layout.' }
             $candidateRoot = $goMod.DirectoryName
             Move-Item -LiteralPath $candidateRoot -Destination $SourceRoot
-            $markerValue = if ($operatorSuppliedArchive) { "operator-supplied-archive-tag=$LyrebirdVersion" } else { "tor-project-tag=$LyrebirdVersion" }
-            $markerValue | Set-Content -Path $SourceMarker -Encoding ASCII
+            "tor-project-commit=$LyrebirdExpectedCommit" | Set-Content -Path $SourceMarker -Encoding ASCII
             $sourceReady = $true
         } finally {
             if (Test-Path $extractRoot) { Remove-Item -Recurse -Force $extractRoot }
