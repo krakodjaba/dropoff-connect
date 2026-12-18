@@ -67,16 +67,20 @@ jobs:
           "DROP_OFF_RELEASE_VERSION=$versionName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Release source validated: $tag ($tagCommit)"
 
-      - name: Generate resolved Gradle CycloneDX SBOM
+      - name: Verify committed Gradle CycloneDX SBOM and runtime inventory
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\gradlew.bat :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts --console=plain
-          if ($LASTEXITCODE -ne 0) { throw 'Gradle SBOM or runtime license inventory generation failed.' }
-          $bom = '.\app\build\reports\cyclonedx\bom.json'
+          $bom = '.\licenses\SBOM\gradle-runtime.cdx.json'
           $licenseInventory = '.\licenses\SBOM\gradle-runtime-license-inventory.json'
-          if (-not (Test-Path $bom)) { throw "Gradle SBOM was not generated: $bom" }
-          if (-not (Test-Path $licenseInventory)) { throw "Gradle runtime license inventory was not generated: $licenseInventory" }
+          if (-not (Test-Path -LiteralPath $bom -PathType Leaf)) { throw "Committed Gradle SBOM is missing: $bom" }
+          if (-not (Test-Path -LiteralPath $licenseInventory -PathType Leaf)) { throw "Committed Gradle runtime license inventory is missing: $licenseInventory" }
+          $document = Get-Content -LiteralPath $bom -Raw | ConvertFrom-Json
+          if ($document.bomFormat -ne 'CycloneDX' -or $document.specVersion -ne '1.6' -or @($document.components).Count -lt 1) {
+            throw 'Committed Gradle SBOM is malformed or has no runtime components.'
+          }
+          & .\gradlew.bat :app:verifyReleaseRuntimeArtifactInventory --console=plain
+          if ($LASTEXITCODE -ne 0) { throw 'Committed Gradle runtime inventory does not match the resolved Release graph.' }
 
       - name: Enforce binary redistribution license gate
         shell: powershell
