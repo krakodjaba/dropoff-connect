@@ -154,18 +154,78 @@ if ($artiDocument.bomFormat -ne 'CycloneDX' -or
 # Export the exact feature- and target-resolved Cargo package graph used by Arti.
 # This is also the source of the transitive crate license-text inventory.
 $artiMetadataPath = Join-Path $OutputDirectory 'arti-cargo-metadata.json'
+$artiMetadataRawPath = Join-Path $sourceRoot 'arti-cargo-metadata.raw.json'
 $artiMetadataArgs = @(
     'metadata', '--format-version', '1', '--locked',
     '--manifest-path', $artiManifest,
     '--no-default-features', '--features', $artiFeatures,
     '--filter-platform', $artiTarget
 )
-& cargo @artiMetadataArgs | Set-Content -LiteralPath $artiMetadataPath -Encoding UTF8
+& cargo @artiMetadataArgs | Set-Content -LiteralPath $artiMetadataRawPath -Encoding UTF8
 if ($LASTEXITCODE -ne 0) { throw 'Cargo metadata failed for the pinned Arti target/features.' }
-$artiMetadata = Get-Content -LiteralPath $artiMetadataPath -Raw | ConvertFrom-Json
+$artiMetadata = Get-Content -LiteralPath $artiMetadataRawPath -Raw | ConvertFrom-Json
 if (-not $artiMetadata.resolve -or @($artiMetadata.resolve.nodes).Count -lt 1) {
     throw 'Arti Cargo metadata has no resolved dependency graph.'
 }
+
+# Publish a path-free metadata record. Raw Cargo metadata contains absolute
+# manifest/source/cache paths that would disclose the runner's local profile.
+$sanitizedPackages = @($artiMetadata.packages | ForEach-Object {
+    [ordered]@{
+        id = [string]$_.id
+        name = [string]$_.name
+        version = [string]$_.version
+        source = [string]$_.source
+        license = [string]$_.license
+        licenseFile = [string]$_.license_file
+        dependencies = @($_.dependencies | ForEach-Object {
+            [ordered]@{
+                name = [string]$_.name
+                source = [string]$_.source
+                requirement = [string]$_.req
+                kind = [string]$_.kind
+                target = [string]$_.target
+                optional = [bool]$_.optional
+                defaultFeatures = [bool]$_.uses_default_features
+                features = @($_.features)
+            }
+        })
+        targets = @($_.targets | ForEach-Object {
+            [ordered]@{
+                name = [string]$_.name
+                kind = @($_.kind)
+                crateTypes = @($_.crate_types)
+            }
+        })
+    }
+})
+$sanitizedResolvedNodes = @($artiMetadata.resolve.nodes | ForEach-Object {
+    [ordered]@{
+        packageId = [string]$_.id
+        dependencies = @($_.deps | ForEach-Object {
+            [ordered]@{
+                name = [string]$_.name
+                packageId = [string]$_.pkg
+                kinds = @($_.dep_kinds | ForEach-Object {
+                    [ordered]@{
+                        kind = [string]$_.kind
+                        target = [string]$_.target
+                    }
+                })
+            }
+        })
+    }
+})
+$sanitizedMetadata = [ordered]@{
+    schemaVersion = 1
+    target = $artiTarget
+    features = $artiFeatures
+    cargoLockSha256 = $artiLockSha256
+    rootPackageId = [string]$artiMetadata.resolve.root
+    packages = $sanitizedPackages
+    resolvedNodes = $sanitizedResolvedNodes
+}
+$sanitizedMetadata | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $artiMetadataPath -Encoding UTF8
 $artiPackagesById = @{}
 foreach ($package in $artiMetadata.packages) { $artiPackagesById[[string]$package.id] = $package }
 $artiResolvedPackageIds = @($artiMetadata.resolve.nodes | ForEach-Object { [string]$_.id } | Sort-Object -Unique)
