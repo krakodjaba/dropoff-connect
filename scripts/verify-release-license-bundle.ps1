@@ -90,6 +90,7 @@ $artiMetadataFile = Require-File 'licenses\SBOM\arti-cargo-metadata.json'
 $artiLicenseInventoryFile = Require-File 'licenses\SBOM\arti-crate-license-inventory.json'
 $lyrebirdLicense = Require-File 'licenses\lyrebird-0.10.1\LICENSE'
 $lyrebirdLicenseInventoryFile = Require-File 'licenses\SBOM\lyrebird-module-license-inventory.json'
+$gradleLicenseInventoryFile = Require-File 'licenses\SBOM\gradle-runtime-license-inventory.json'
 $xrayCommitFile = Require-File 'licenses\xray-core-source.commit'
 $libxrayLicense = Require-File 'licenses\libXray-MIT.txt'
 $xrayLicense = Require-File 'licenses\Xray-core-MPL-2.0.txt'
@@ -166,8 +167,20 @@ if ((Get-Content -LiteralPath $firstPartyLicense -Raw) -notmatch 'Apache License
 $artiMetadataDigest = Get-CanonicalTextSha256 $artiMetadataFile
 $artiInventory = Get-Content -LiteralPath $artiLicenseInventoryFile -Raw | ConvertFrom-Json
 $lyrebirdInventory = Get-Content -LiteralPath $lyrebirdLicenseInventoryFile -Raw | ConvertFrom-Json
+$gradleLicenseInventory = Get-Content -LiteralPath $gradleLicenseInventoryFile -Raw | ConvertFrom-Json
 Test-LicenseInventoryFiles $artiInventory 'Arti'
 Test-LicenseInventoryFiles $lyrebirdInventory 'Lyrebird'
+Test-LicenseInventoryFiles $gradleLicenseInventory 'Gradle runtime'
+if (@($gradleLicenseInventory).Count -lt 1) {
+    throw 'Gradle runtime license inventory is empty.'
+}
+$gradleInventoryHash = Get-CanonicalTextSha256 $gradleLicenseInventoryFile
+$gradleArtifactsWithoutEmbeddedLicenseFiles = @($gradleLicenseInventory | Where-Object { [int]$_.licenseFileCount -eq 0 }).Count
+foreach ($artifact in $gradleLicenseInventory) {
+    if ([string]$artifact.artifactSha256 -notmatch '^[0-9a-f]{64}$') {
+        throw "Gradle runtime inventory has an invalid artifact SHA-256: $($artifact.name)"
+    }
+}
 if (@($artiInventory).Count -lt 1 -or @($lyrebirdInventory).Count -lt 1) {
     throw 'Arti or Lyrebird transitive license inventory is empty.'
 }
@@ -334,6 +347,8 @@ $approvedNativeHash = [regex]::Match($approvalText, '(?m)^Native SBOM SHA-256:\s
 $approvedGradleHash = [regex]::Match($approvalText, '(?m)^Gradle SBOM SHA-256:\s*([0-9a-f]{64})\s*$')
 $approvedArtiInventoryHash = [regex]::Match($approvalText, '(?m)^Arti license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
 $approvedLyrebirdInventoryHash = [regex]::Match($approvalText, '(?m)^Lyrebird license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedGradleInventoryHash = [regex]::Match($approvalText, '(?m)^Gradle runtime license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedGradleUnbundledCount = [regex]::Match($approvalText, '(?m)^Gradle artifacts without embedded license files:\s*(\d+)\s*$')
 if ($approvalText -notmatch '(?m)^Decision:\s*APPROVED\s*$' -or
     $approvalText -notmatch '(?m)^Reviewer:\s*\S+' -or
     $approvalText -notmatch '(?m)^Unknown license count:\s*0\s*$' -or
@@ -342,7 +357,9 @@ if ($approvalText -notmatch '(?m)^Decision:\s*APPROVED\s*$' -or
     -not $approvedNativeHash.Success -or $approvedNativeHash.Groups[1].Value -ne $nativeBomHash -or
     -not $approvedGradleHash.Success -or $approvedGradleHash.Groups[1].Value -ne $gradleBomHash -or
     -not $approvedArtiInventoryHash.Success -or $approvedArtiInventoryHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $artiLicenseInventoryFile) -or
-    -not $approvedLyrebirdInventoryHash.Success -or $approvedLyrebirdInventoryHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $lyrebirdLicenseInventoryFile)) {
+    -not $approvedLyrebirdInventoryHash.Success -or $approvedLyrebirdInventoryHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $lyrebirdLicenseInventoryFile) -or
+    -not $approvedGradleInventoryHash.Success -or $approvedGradleInventoryHash.Groups[1].Value -ne $gradleInventoryHash -or
+    -not $approvedGradleUnbundledCount.Success -or [int]$approvedGradleUnbundledCount.Groups[1].Value -ne $gradleArtifactsWithoutEmbeddedLicenseFiles) {
     throw 'Human binary redistribution approval is incomplete or is not bound to the exact Gradle/native SBOM digests.'
 }
 
