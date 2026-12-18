@@ -73,7 +73,7 @@ jobs:
       - name: Validate PowerShell scripts syntax
         shell: powershell
         run: |
-          foreach ($scriptName in @('build-ui.ps1', 'build-arti-android.ps1', 'build-pt-android.ps1', 'collect-device-logs.ps1', 'install-latest-runner-apk.ps1', 'release.ps1', 'setup-release-signing.ps1', 'upload-release-signing-secrets.ps1', 'verify-release-license-bundle.ps1', 'prepare-release-license-bundle.ps1')) {
+          foreach ($scriptName in @('build-ui.ps1', 'build-arti-android.ps1', 'build-pt-android.ps1', 'collect-device-logs.ps1', 'install-latest-runner-apk.ps1', 'release.ps1', 'setup-release-signing.ps1', 'upload-release-signing-secrets.ps1', 'collect-native-sbom.ps1', 'verify-release-license-bundle.ps1', 'prepare-release-license-bundle.ps1')) {
             $tokens = $null
             $parseErrors = $null
             $scriptPath = Join-Path (Join-Path $PWD 'scripts') $scriptName
@@ -97,6 +97,16 @@ jobs:
           & .\scripts\build-ui.ps1
           if ($LASTEXITCODE -ne 0) {
             throw "build-ui.ps1 failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Collect Gradle runtime license resources
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\gradlew.bat :app:collectReleaseRuntimeLicenseTexts --console=plain
+          if ($LASTEXITCODE -ne 0) { throw 'Gradle runtime license inventory generation failed.' }
+          if (-not (Test-Path '.\licenses\SBOM\gradle-runtime-license-inventory.json')) {
+            throw 'Gradle runtime license inventory was not generated.'
           }
 
       - name: Save minimal build outputs locally
@@ -134,12 +144,19 @@ jobs:
           Copy-Item -LiteralPath $apk -Destination (Join-Path $artifactDir 'app-debug.apk')
           Copy-Item -LiteralPath (Join-Path $buildDir 'BUILD-MANIFEST.txt') -Destination $artifactDir
           Copy-Item -LiteralPath (Join-Path $buildDir 'SHA256SUMS.txt') -Destination $artifactDir
+          $licenseInventory = Join-Path $PWD 'licenses\SBOM\gradle-runtime-license-inventory.json'
+          $licenseFilesRoot = Join-Path $PWD 'licenses\SBOM\upstream-licenses\gradle-dependencies'
+          if (-not (Test-Path -LiteralPath $licenseInventory)) { throw 'Gradle runtime license inventory is missing from CI outputs.' }
+          Copy-Item -LiteralPath $licenseInventory -Destination $artifactDir
+          if (Test-Path -LiteralPath $licenseFilesRoot) {
+            Copy-Item -LiteralPath $licenseFilesRoot -Destination $artifactDir -Recurse
+          }
 
-      - name: Upload minimal Debug APK artifact
+      - name: Upload Debug APK and runtime license inventory artifact
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dropoff-mobile-debug-${{ github.run_number }}
-          path: .build/ci-artifact/*
+          path: .build/ci-artifact/**
           if-no-files-found: error
           retention-days: 7
