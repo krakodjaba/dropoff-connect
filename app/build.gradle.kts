@@ -356,6 +356,63 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
             )
             val componentDir = java.io.File(inventoryRoot, folderName)
             val files = mutableListOf<Map<String, String>>()
+            fun isLicenseText(path: String): Boolean {
+                val leaf = path.substringAfterLast('/').uppercase()
+                return leaf.startsWith("LICENSE") ||
+                    leaf.startsWith("NOTICE") ||
+                    leaf.startsWith("COPYING") ||
+                    leaf.startsWith("UNLICENSE") ||
+                    leaf.startsWith("COPYRIGHT") ||
+                    leaf.startsWith("THIRD-PARTY-NOTICES") ||
+                    leaf.startsWith("THIRD_PARTY_NOTICES") ||
+                    leaf.startsWith("THIRD-PARTY-LICENSES") ||
+                    leaf.startsWith("THIRD_PARTY_LICENSES") ||
+                    leaf == "PATENTS" ||
+                    leaf == "AL2.0" ||
+                    leaf == "LGPL2.1" ||
+                    leaf == "DEPENDENCIES"
+            }
+            fun copyLicenseText(relativePath: String, bytes: ByteArray) {
+                val normalizedPath = relativePath.replace('\\', '/')
+                check(!normalizedPath.startsWith("/") && normalizedPath.split('/').none { it == ".." }) {
+                    "Unsafe license path in ${artifactFile.name}: ${normalizedPath}"
+                }
+                check(files.none { it["path"] == normalizedPath }) {
+                    "Duplicate license path in ${artifactFile.name}: ${normalizedPath}"
+                }
+                val destination = java.io.File(componentDir, normalizedPath)
+                check(destination.canonicalPath.startsWith(componentDir.canonicalPath + java.io.File.separator)) {
+                    "License path escapes inventory directory: ${normalizedPath}"
+                }
+                destination.parentFile.mkdirs()
+                destination.writeBytes(bytes)
+                files += mapOf(
+                    "path" to normalizedPath,
+                    "sha256" to fileSha256(destination)
+                )
+            }
+            fun scanNestedArchive(input: java.io.InputStream, prefix: String, depth: Int) {
+                java.util.zip.ZipInputStream(input).use { nestedZip ->
+                    while (true) {
+                        val nestedEntry = nestedZip.nextEntry ?: break
+                        if (nestedEntry.isDirectory) {
+                            nestedZip.closeEntry()
+                            continue
+                        }
+                        val nestedName = nestedEntry.name.replace('\\', '/')
+                        check(!nestedName.startsWith("/") && nestedName.split('/').none { it == ".." }) {
+                            "Unsafe nested archive path in ${artifactFile.name}: ${nestedName}"
+                        }
+                        val nestedPath = "$prefix/$nestedName"
+                        when {
+                            isLicenseText(nestedName) -> copyLicenseText(nestedPath, nestedZip.readBytes())
+                            depth < 2 && (nestedName.endsWith(".jar", ignoreCase = true) || nestedName.endsWith(".zip", ignoreCase = true)) ->
+                                scanNestedArchive(java.io.ByteArrayInputStream(nestedZip.readBytes()), nestedPath, depth + 1)
+                        }
+                        nestedZip.closeEntry()
+                    }
+                }
+            }
             if (artifactFile.extension.lowercase() in setOf("jar", "aar", "zip")) {
                 ZipFile(artifactFile).use { zip ->
                     val entries = zip.entries()
@@ -363,37 +420,15 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                         val entry = entries.nextElement()
                         if (entry.isDirectory) continue
                         val relativePath = entry.name.replace('\\', '/')
-                        val leaf = relativePath.substringAfterLast('/').uppercase()
-                        val isLicenseText =
-                            leaf.startsWith("LICENSE") ||
-                            leaf.startsWith("NOTICE") ||
-                            leaf.startsWith("COPYING") ||
-                            leaf.startsWith("UNLICENSE") ||
-                            leaf.startsWith("COPYRIGHT") ||
-                            leaf.startsWith("THIRD-PARTY-NOTICES") ||
-                            leaf.startsWith("THIRD_PARTY_NOTICES") ||
-                            leaf.startsWith("THIRD-PARTY-LICENSES") ||
-                            leaf.startsWith("THIRD_PARTY_LICENSES") ||
-                            leaf == "PATENTS" ||
-                            leaf == "AL2.0" ||
-                            leaf == "LGPL2.1" ||
-                            leaf == "DEPENDENCIES"
-                        if (!isLicenseText) continue
                         check(!relativePath.startsWith("/") && relativePath.split('/').none { it == ".." }) {
-                            "Unsafe license path in ${artifactFile.name}: ${relativePath}"
+                            "Unsafe archive path in ${artifactFile.name}: ${relativePath}"
                         }
-                        val destination = java.io.File(componentDir, relativePath)
-                        check(destination.canonicalPath.startsWith(componentDir.canonicalPath + java.io.File.separator)) {
-                            "License path escapes inventory directory: ${relativePath}"
+                        when {
+                            isLicenseText(relativePath) ->
+                                zip.getInputStream(entry).use { input -> copyLicenseText(relativePath, input.readBytes()) }
+                            relativePath.endsWith(".jar", ignoreCase = true) || relativePath.endsWith(".zip", ignoreCase = true) ->
+                                zip.getInputStream(entry).use { input -> scanNestedArchive(input, relativePath, 1) }
                         }
-                        destination.parentFile.mkdirs()
-                        zip.getInputStream(entry).use { input ->
-                            destination.outputStream().use { output -> input.copyTo(output) }
-                        }
-                        files += mapOf(
-                            "path" to relativePath,
-                            "sha256" to fileSha256(destination)
-                        )
                     }
                 }
             }
