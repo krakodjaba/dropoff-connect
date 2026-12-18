@@ -218,6 +218,16 @@ foreach ($toolPropertyName in @('dropoff:rustc-version', 'dropoff:cargo-version'
         throw "Native SBOM is missing toolchain provenance property: $toolPropertyName"
     }
 }
+$expectedGoToolchainSha256 = 'f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff'
+$goVersionProperty = @($nativeProperties | Where-Object {
+    $_.name -eq 'dropoff:go-version' -and [string]$_.value -match 'go1\.27\.3'
+})
+$goToolchainHashProperty = @($nativeProperties | Where-Object {
+    $_.name -eq 'dropoff:go-toolchain-sha256' -and [string]$_.value -eq $expectedGoToolchainSha256
+})
+if ($goVersionProperty.Count -ne 1 -or $goToolchainHashProperty.Count -ne 1) {
+    throw 'Native SBOM does not prove the pinned Go 1.27.3 toolchain archive.'
+}
 $expectedLyrebirdCommit = '0332f937b7406783ce894a9e2d300333a82b4790'
 $lyrebirdExpectedCommitProperties = @($nativeProperties | Where-Object {
     $_.name -eq 'dropoff:lyrebird-expected-commit' -and [string]$_.value -eq $expectedLyrebirdCommit
