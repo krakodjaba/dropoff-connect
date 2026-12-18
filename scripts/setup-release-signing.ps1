@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Repository = 'krakodjaba/dropoff-mobile-v2',
+    [string]$Repository = 'krakodjaba/dropoff-connect',
     [string]$KeyAlias = 'dropoff-release',
     [string]$SigningDirectory = (Join-Path $env:USERPROFILE 'DROP-OFF\signing')
 )
