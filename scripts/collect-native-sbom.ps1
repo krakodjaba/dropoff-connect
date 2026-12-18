@@ -86,6 +86,7 @@ $artiLock = Join-Path $artiSource.FullName 'Cargo.lock'
 if (-not (Test-Path $artiLock)) {
     throw "Arti $artiVersion registry source has no Cargo.lock; refusing to generate a potentially non-reproducible SBOM."
 }
+$artiLockSha256 = Get-Sha256 $artiLock
 $artiBom = Join-Path $OutputDirectory 'arti-native.cdx.json'
 Push-Location $artiSource.FullName
 try {
@@ -178,6 +179,9 @@ if ($LASTEXITCODE -ne 0 -or $lyrebirdTag -ne $lyrebirdVersion) {
     throw "Lyrebird source tag mismatch: expected $lyrebirdVersion, got '$lyrebirdTag'."
 }
 $lyrebirdCommit = (& git -C $lyrebirdRoot rev-parse HEAD).Trim()
+$lyrebirdGoSum = Join-Path $lyrebirdRoot 'go.sum'
+if (-not (Test-Path $lyrebirdGoSum)) { throw 'Lyrebird go.sum is missing; dependency checksums cannot be recorded.' }
+$lyrebirdGoSumSha256 = Get-Sha256 $lyrebirdGoSum
 $lyrebirdLicenseDir = Join-Path $OutputDirectory "upstream-licenses\lyrebird-$lyrebirdVersion"
 New-Item -ItemType Directory -Force -Path $lyrebirdLicenseDir | Out-Null
 Get-ChildItem -LiteralPath $lyrebirdRoot -File -Recurse |
@@ -396,7 +400,9 @@ $nativeBom = [ordered]@{
             @{ name = 'dropoff:arti-version'; value = $artiVersion },
             @{ name = 'dropoff:arti-target'; value = $artiTarget },
             @{ name = 'dropoff:arti-features'; value = $artiFeatures },
+            @{ name = 'dropoff:arti-cargo-lock-sha256'; value = $artiLockSha256 },
             @{ name = 'dropoff:lyrebird-version'; value = $lyrebirdVersion },
+            @{ name = 'dropoff:lyrebird-go-sum-sha256'; value = $lyrebirdGoSumSha256 },
             @{ name = 'dropoff:lyrebird-commit'; value = $lyrebirdCommit },
             @{ name = 'dropoff:libxray-version'; value = $libXrayVersion },
             @{ name = 'dropoff:libxray-aar-sha256'; value = $aarHash }
@@ -470,8 +476,10 @@ Get-ChildItem -LiteralPath $lyrebirdLicenseDir -File -Recurse | ForEach-Object {
     "Arti version: $artiVersion"
     "Arti features: $artiFeatures"
     "Arti target: $artiTarget"
+    "Arti Cargo.lock SHA-256: $artiLockSha256"
     "Lyrebird version: $lyrebirdVersion"
     "Lyrebird source commit: $lyrebirdCommit"
+    "Lyrebird go.sum SHA-256: $lyrebirdGoSumSha256"
     "libXray version: $libXrayVersion"
     "libXray AAR SHA-256: $aarHash"
     "cargo-cyclonedx: $cargoCycloneDxVersion"
