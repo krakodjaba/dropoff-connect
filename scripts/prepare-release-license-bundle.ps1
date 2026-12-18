@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
-$commitPath = Join-Path $root 'licenses\xray-core-source.commit'
+$commitPath = Join-Path (Join-Path $root 'licenses') 'xray-core-source.commit'
 $expectedCommit = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
 $commit = (Get-Content -LiteralPath $commitPath -Raw).Trim()
 if ($commit -ne $expectedCommit) { throw "Unexpected Xray-core source commit: $commit" }
@@ -34,7 +34,7 @@ $licenseText = Get-Content -LiteralPath $licenseFile.FullName -Raw
 if ($licenseText -notmatch 'Mozilla Public License' -or $licenseText -notmatch 'Version 2\.0') {
     throw 'Pinned Xray-core source LICENSE is not MPL-2.0.'
 }
-$checkedInXrayLicense = Get-Content -LiteralPath (Join-Path $root 'licenses\Xray-core-MPL-2.0.txt') -Raw
+$checkedInXrayLicense = Get-Content -LiteralPath (Join-Path (Join-Path $root 'licenses') 'Xray-core-MPL-2.0.txt') -Raw
 $canonicalUpstreamLicense = $licenseText.TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n").TrimEnd([char]0x0A)
 $canonicalCheckedInLicense = $checkedInXrayLicense.TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n").TrimEnd([char]0x0A)
 if ($canonicalUpstreamLicense -cne $canonicalCheckedInLicense) {
@@ -49,10 +49,10 @@ Set-Content -LiteralPath "$destination.sha256" -Encoding ascii -NoNewline -Value
 $bundleRoot = Join-Path $tempRoot 'notices'
 New-Item -ItemType Directory -Force -Path $bundleRoot | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $bundleRoot 'DROP-OFF-LICENSE-Apache-2.0.txt')
-Copy-Item -LiteralPath (Join-Path $root 'docs\THIRD_PARTY_NOTICES.md') -Destination (Join-Path $bundleRoot 'THIRD_PARTY_NOTICES.md')
+Copy-Item -LiteralPath (Join-Path (Join-Path $root 'docs') 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $bundleRoot 'THIRD_PARTY_NOTICES.md')
 Copy-Item -LiteralPath (Join-Path $root 'licenses') -Destination (Join-Path $bundleRoot 'licenses') -Recurse
-Copy-Item -LiteralPath (Join-Path $root 'app\build\reports\cyclonedx\bom.json') -Destination (Join-Path $bundleRoot 'gradle-runtime.cdx.json')
-Copy-Item -LiteralPath (Join-Path $root 'licenses\SBOM\native-transitive.cdx.json') -Destination (Join-Path $bundleRoot 'native-transitive.cdx.json')
+Copy-Item -LiteralPath (Join-Path (Join-Path (Join-Path (Join-Path $root 'app') 'build') 'reports') 'cyclonedx\bom.json') -Destination (Join-Path $bundleRoot 'gradle-runtime.cdx.json')
+Copy-Item -LiteralPath (Join-Path (Join-Path (Join-Path $root 'licenses') 'SBOM') 'native-transitive.cdx.json') -Destination (Join-Path $bundleRoot 'native-transitive.cdx.json')
 $noticesZip = Join-Path $OutputDirectory 'dropoff-open-source-notices-and-sbom.zip'
 if (Test-Path $noticesZip) { Remove-Item -LiteralPath $noticesZip -Force }
 Compress-Archive -Path (Join-Path $bundleRoot '*') -DestinationPath $noticesZip -CompressionLevel Optimal
