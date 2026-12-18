@@ -306,7 +306,7 @@ $sanitizedMetadata | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $artiM
 $artiPackagesById = @{}
 foreach ($package in $artiMetadata.packages) { $artiPackagesById[[string]$package.id] = $package }
 $artiResolvedPackageIds = @($artiMetadata.resolve.nodes | ForEach-Object { [string]$_.id } | Sort-Object -Unique)
-$artiDependencyLicenseRoot = Join-Path $OutputDirectory 'upstream-licenses\\arti-dependencies'
+$artiDependencyLicenseRoot = Join-Path $OutputDirectory 'upstream-licenses\arti-dependencies'
 New-Item -ItemType Directory -Force -Path $artiDependencyLicenseRoot | Out-Null
 $artiLicenseInventory = @()
 $artiPackageIndex = 0
