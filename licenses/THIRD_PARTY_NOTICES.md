@@ -2,7 +2,7 @@
 
 This document identifies the principal third-party components distributed with DROP//OFF Connect. The complete, version-specific dependency graph and component identifiers are provided in the attached CycloneDX SBOM files. The accompanying notices/SBOM archive contains the license texts and per-artifact inventory used for the corresponding build.
 
-The project’s first-party source code is licensed under Apache License 2.0; see [LICENSE](../LICENSE). That license does not replace or relicense third-party components. Each third-party component remains subject to its own license terms.
+The project’s first-party source code is licensed under Apache License 2.0; the first-party `LICENSE` file is included with the release. That license does not replace or relicense third-party components. Each third-party component remains subject to its own license terms.
 
 ## Principal bundled components
 
