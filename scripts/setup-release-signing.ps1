@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Repository = 'krakodjaba/dropoff-mobile-v2',
+    [string]$Repository = 'krakodjaba/dropoff-connect',
     [string]$KeyAlias = 'dropoff-release',
     [string]$SigningDirectory = (Join-Path $env:USERPROFILE 'DROP-OFF\signing')
 )
@@ -65,7 +65,7 @@ try {
     $keystoreBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($keystore))
 
     function Set-RepositorySecret([string]$Name, [string]$Value) {
-        $Value | & $gh.Source secret set $Name --repo $Repository
+        $Value | & $gh.Source secret set $Name --env production --repo $Repository
         if ($LASTEXITCODE -ne 0) { throw "GitHub CLI failed to set repository secret: $Name" }
         Write-Host "GitHub Actions secret configured: $Name" -ForegroundColor Green
     }

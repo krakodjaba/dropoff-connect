@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-    tags:
-      - 'v*'
   pull_request:
     branches:
       - main
@@ -77,7 +75,7 @@ jobs:
       - name: Validate PowerShell scripts syntax
         shell: powershell
         run: |
-          foreach ($scriptName in @('build-ui.ps1', 'build-arti-android.ps1', 'build-pt-android.ps1', 'collect-device-logs.ps1', 'install-latest-runner-apk.ps1', 'release.ps1', 'setup-release-signing.ps1', 'verify-release-license-bundle.ps1', 'prepare-release-license-bundle.ps1')) {
+          foreach ($scriptName in @('build-ui.ps1', 'build-arti-android.ps1', 'build-pt-android.ps1', 'collect-device-logs.ps1', 'install-latest-runner-apk.ps1', 'release.ps1', 'setup-release-signing.ps1', 'upload-release-signing-secrets.ps1', 'verify-release-license-bundle.ps1', 'prepare-release-license-bundle.ps1')) {
             $tokens = $null
             $parseErrors = $null
             $scriptPath = Join-Path (Join-Path $PWD 'scripts') $scriptName

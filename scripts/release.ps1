@@ -54,7 +54,7 @@ try {
     if (-not $sdk) { $sdk = $env:ANDROID_SDK_ROOT }
     if (-not $sdk) { $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
     $buildToolsRoot = Join-Path $sdk 'build-tools'
-    $buildTools = Get-ChildItem $buildToolsRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
+    $buildTools = Get-ChildItem $buildToolsRoot -Directory | Sort-Object { [version]($_.Name -replace '-.*$', '') } -Descending | Select-Object -First 1
     if (-not $buildTools) { throw 'Android SDK Build Tools not found.' }
     $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
     if (-not (Test-Path $apksigner)) { throw "apksigner not found: $apksigner" }
