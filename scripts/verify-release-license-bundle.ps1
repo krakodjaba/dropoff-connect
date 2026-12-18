@@ -90,8 +90,47 @@ if ([int]$review.componentCount -ne @($native.components).Count -or
     @($review.reviewItems).Count -ne @($native.components).Count) {
     throw 'Native license review component count does not match the SBOM.'
 }
+
+# Count equality is insufficient: require an exact one-to-one mapping between
+# every SBOM bom-ref and exactly one review item. This prevents a same-sized
+# queue from omitting a risky component and duplicating a benign one.
+$componentRefs = @($native.components | ForEach-Object { [string]$_.'bom-ref' })
+$reviewRefs = @($review.reviewItems | ForEach-Object { [string]$_.bomRef })
+if ($componentRefs | Where-Object { [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1) {
+    throw 'Native SBOM contains a component without bom-ref.'
+}
+if ($reviewRefs | Where-Object { [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1) {
+    throw 'Native license review contains an item without bomRef.'
+}
+if (@($componentRefs | Sort-Object -Unique).Count -ne $componentRefs.Count -or
+    @($reviewRefs | Sort-Object -Unique).Count -ne $reviewRefs.Count) {
+    throw 'Native SBOM or license review contains duplicate component references.'
+}
+$componentRefSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$reviewRefSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($ref in $componentRefs) { [void]$componentRefSet.Add($ref) }
+foreach ($ref in $reviewRefs) { [void]$reviewRefSet.Add($ref) }
+foreach ($ref in $componentRefSet) {
+    if (-not $reviewRefSet.Contains($ref)) { throw "License review is missing SBOM component: $ref" }
+}
+foreach ($ref in $reviewRefSet) {
+    if (-not $componentRefSet.Contains($ref)) { throw "License review contains unknown component: $ref" }
+}
+
 if ($review.status -ne 'approved' -or [int]$review.unknownLicenseCount -ne 0 -or [int]$review.unapprovedLicenseCount -ne 0) {
     throw 'Native dependency license review is not approved or still contains unknown/unapproved licenses.'
+}
+$componentByRef = @{}
+foreach ($component in $native.components) { $componentByRef[[string]$component.'bom-ref'] = $component }
+foreach ($item in $review.reviewItems) {
+    $component = $componentByRef[[string]$item.bomRef]
+    if ([string]$component.type -eq 'file') {
+        if ($item.reviewStatus -ne 'not-applicable') {
+            throw "Binary artifact must use not-applicable status with source obligations reviewed separately: $($item.name)"
+        }
+    } elseif ($item.reviewStatus -ne 'approved') {
+        throw "Non-file component has not been explicitly approved: $($item.name)"
+    }
 }
 $pendingReviews = @($review.reviewItems | Where-Object { $_.reviewStatus -notin @('approved', 'not-applicable') })
 if ($pendingReviews.Count -gt 0) {
