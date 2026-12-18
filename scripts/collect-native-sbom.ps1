@@ -392,6 +392,9 @@ $oldGoBin = $env:GOBIN
 $oldGoPath = $env:GOPATH
 $oldGoModCache = $env:GOMODCACHE
 $oldGoCache = $env:GOCACHE
+$oldGoFlags = $env:GOFLAGS
+$oldGoSumDb = $env:GOSUMDB
+$oldGoProxy = $env:GOPROXY
 $oldGoToolchain = $env:GOTOOLCHAIN
 try {
     $env:GOOS = 'windows'
@@ -401,6 +404,9 @@ try {
     $env:GOPATH = Join-Path $tempRoot 'gopath'
     $env:GOMODCACHE = Join-Path $tempRoot 'go-mod-cache'
     $env:GOCACHE = Join-Path $tempRoot 'go-cache'
+    $env:GOFLAGS = ''
+    $env:GOSUMDB = 'sum.golang.org'
+    $env:GOPROXY = 'https://proxy.golang.org,direct'
     $env:GOTOOLCHAIN = 'local'
     New-Item -ItemType Directory -Force -Path $env:GOPATH, $env:GOMODCACHE, $env:GOCACHE | Out-Null
     Invoke-Checked $goExe @('install', "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$cyclonedxGoModVersion") 'Unable to install pinned cyclonedx-gomod'
@@ -412,6 +418,9 @@ try {
     $env:GOPATH = $oldGoPath
     $env:GOMODCACHE = $oldGoModCache
     $env:GOCACHE = $oldGoCache
+    $env:GOFLAGS = $oldGoFlags
+    $env:GOSUMDB = $oldGoSumDb
+    $env:GOPROXY = $oldGoProxy
     $env:GOTOOLCHAIN = $oldGoToolchain
 }
 $cyclonedxGoMod = Join-Path $goBin 'cyclonedx-gomod.exe'
@@ -451,12 +460,16 @@ $oldGoPath = $env:GOPATH
 $oldGoBin = $env:GOBIN
 $oldGoToolchain = $env:GOTOOLCHAIN
 $oldGoFlags = $env:GOFLAGS
+$oldGoSumDb = $env:GOSUMDB
+$oldGoProxy = $env:GOPROXY
 try {
     $env:GOOS = 'android'
     $env:GOARCH = 'arm64'
     $env:CGO_ENABLED = '1'
     # Match build-pt-android.ps1 exactly: it clears GOFLAGS for the shipped binary.
     $env:GOFLAGS = ''
+    $env:GOSUMDB = 'sum.golang.org'
+    $env:GOPROXY = 'https://proxy.golang.org,direct'
     $env:GOMODCACHE = Join-Path $tempRoot 'go-mod-cache'
     $env:GOCACHE = Join-Path $tempRoot 'go-cache'
     $env:GOPATH = Join-Path $tempRoot 'gopath'
@@ -555,6 +568,9 @@ $lyrebirdLicenseInventorySha256 = Get-CanonicalTextSha256 $lyrebirdLicenseInvent
     $env:GOCACHE = $oldGoCache
     $env:GOPATH = $oldGoPath
     $env:GOBIN = $oldGoBin
+    $env:GOFLAGS = $oldGoFlags
+    $env:GOSUMDB = $oldGoSumDb
+    $env:GOPROXY = $oldGoProxy
     $env:GOTOOLCHAIN = $oldGoToolchain
 }
 
