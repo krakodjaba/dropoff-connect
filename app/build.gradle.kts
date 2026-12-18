@@ -212,7 +212,10 @@ val generateOpenSourceLicenses = tasks.register<Copy>("generateOpenSourceLicense
         into("licenses")
     }
     from(rootProject.file("licenses")) {
-        include("**/*.txt", "**/*.md", "**/LICENSE*", "**/NOTICE*")
+        include(
+            "**/*.txt", "**/*.md", "**/LICENSE*", "**/NOTICE*",
+            "**/COPYING*", "**/UNLICENSE*", "**/COPYRIGHT*"
+        )
         into("licenses/third-party")
     }
     into(generatedOpenSourceLicenses)
@@ -285,6 +288,48 @@ val verifyDebugApkNativeIntegrity = tasks.register("verifyDebugApkNativeIntegrit
     }
 }
 
+
+fun verifyLicenseInventoryInApk(zip: ZipFile, inventoryFile: java.io.File, inventoryName: String) {
+    check(inventoryFile.isFile) {
+        "Required ${inventoryName} license inventory is missing: ${inventoryFile.absolutePath}"
+    }
+    val entries = groovy.json.JsonSlurper().parse(inventoryFile) as? List<*>
+        ?: error("${inventoryName} license inventory is not a JSON array.")
+    check(entries.isNotEmpty()) { "${inventoryName} license inventory is empty." }
+    entries.forEach { rawEntry ->
+        val entry = rawEntry as? Map<*, *> ?: error("${inventoryName} inventory contains an invalid entry.")
+        val bundlePath = entry["bundlePath"] as? String
+            ?: error("${inventoryName} inventory entry has no bundlePath.")
+        val files = entry["files"] as? List<*>
+            ?: error("${inventoryName} inventory entry has no files list.")
+        check(files.isNotEmpty()) { "${inventoryName} inventory entry has no license files: ${bundlePath}" }
+        files.forEach { rawFile ->
+            val fileRecord = rawFile as? Map<*, *> ?: error("${inventoryName} inventory contains an invalid file record.")
+            val relativePath = fileRecord["path"] as? String
+                ?: error("${inventoryName} license file record has no path.")
+            val expectedHash = fileRecord["sha256"] as? String
+                ?: error("${inventoryName} license file record has no SHA-256.")
+            check(!bundlePath.startsWith("/") && !bundlePath.contains("..") &&
+                !relativePath.startsWith("/") && !relativePath.contains("..")) {
+                "${inventoryName} inventory contains an unsafe path."
+            }
+            val assetPath = ("assets/licenses/third-party/SBOM/" +
+                bundlePath.trimStart('/', '\\').replace('\\', '/') + "/" +
+                relativePath.trimStart('/', '\\').replace('\\', '/')).replace("//", "/")
+            val apkEntry = zip.getEntry(assetPath)
+                ?: error("Release APK is missing upstream license asset: ${assetPath}")
+            val actualHash = zip.getInputStream(apkEntry).use { input ->
+                val digest = MessageDigest.getInstance("SHA-256")
+                digest.update(input.readBytes())
+                digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+            }
+            check(actualHash.equals(expectedHash, ignoreCase = true)) {
+                "Release APK license asset hash mismatch for ${assetPath}: expected ${expectedHash}, got ${actualHash}"
+            }
+        }
+    }
+}
+
 val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeIntegrity") {
     group = "verification"
     description = "Verifies Arti and Lyrebird binaries in app-release.apk against pinned source Git blob IDs."
@@ -316,6 +361,16 @@ val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeInte
                 }
                 logger.lifecycle("Verified release APK license asset: $path")
             }
+            verifyLicenseInventoryInApk(
+                zip,
+                rootProject.file("licenses/SBOM/arti-crate-license-inventory.json"),
+                "Arti"
+            )
+            verifyLicenseInventoryInApk(
+                zip,
+                rootProject.file("licenses/SBOM/lyrebird-module-license-inventory.json"),
+                "Lyrebird"
+            )
         }
     }
 }
