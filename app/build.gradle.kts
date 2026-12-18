@@ -440,8 +440,12 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                         when {
                             isLicenseText(relativePath) ->
                                 zip.getInputStream(entry).use { input -> copyLicenseText(relativePath, readBounded(input, 16L * 1024L * 1024L, relativePath)) }
-                            relativePath.endsWith(".jar", ignoreCase = true) || relativePath.endsWith(".zip", ignoreCase = true) ->
+                            relativePath.endsWith(".jar", ignoreCase = true) || relativePath.endsWith(".zip", ignoreCase = true) || relativePath.endsWith(".aar", ignoreCase = true) -> {
+                                check(entry.size <= 128L * 1024L * 1024L) {
+                                    "Nested archive exceeds the extraction limit in ${artifactFile.name}: ${relativePath}"
+                                }
                                 zip.getInputStream(entry).use { input -> scanNestedArchive(input, relativePath, 1) }
+                            }
                         }
                     }
                 }
