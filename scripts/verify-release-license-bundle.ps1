@@ -51,7 +51,11 @@ $native = Get-Content -LiteralPath $nativeBom -Raw | ConvertFrom-Json
 if ($native.bomFormat -ne 'CycloneDX' -or @($native.components).Count -lt 5) {
     throw 'Native transitive CycloneDX SBOM is missing, invalid, or implausibly incomplete.'
 }
-$nativeUnknown = @($native.components | Where-Object { -not $_.licenses -or @($_.licenses).Count -eq 0 })
+$nativeUnknown = @($native.components | Where-Object {
+    $declared = ($_.licenses -and @($_.licenses).Count -gt 0)
+    $evidence = ($_.evidence -and $_.evidence.licenses -and @($_.evidence.licenses).Count -gt 0)
+    -not $declared -and -not $evidence
+})
 if ($nativeUnknown.Count -gt 0) {
     $names = $nativeUnknown | ForEach-Object { $_.name }
     throw "Native SBOM contains components without license metadata: $($names -join ', ')"
