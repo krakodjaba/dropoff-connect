@@ -321,8 +321,27 @@ Expand-Archive -LiteralPath $aar -DestinationPath $aarExtract -Force
 
 $aarLicenseOutput = Join-Path $OutputDirectory 'upstream-licenses\libxray-aar'
 Copy-LicenseFiles -SourceDirectory $aarExtract -DestinationDirectory $aarLicenseOutput -Recurse
-$aarNativeFiles = @(Get-ChildItem -LiteralPath $aarExtract -File -Recurse -Filter '*.so')
-if ($aarNativeFiles.Count -eq 0) { throw 'libXray AAR contains no native shared objects.' }
+$allAarNativeFiles = @(Get-ChildItem -LiteralPath $aarExtract -File -Recurse -Filter '*.so')
+if ($allAarNativeFiles.Count -eq 0) { throw 'libXray AAR contains no native shared objects.' }
+
+# The Android app's ndk.abiFilters ships arm64-v8a only. Inventory exactly those
+# native payloads in the runtime graph; other AAR ABIs are retained as explicit
+# non-shipped metadata rather than falsely attributed to the APK.
+$aarNativeFiles = @($allAarNativeFiles | Where-Object {
+    $_.FullName.Substring($aarExtract.Length).Replace('\','/') -match '(^|/)arm64-v8a/'
+})
+if ($aarNativeFiles.Count -eq 0) {
+    throw 'libXray AAR has no arm64-v8a native payload matching the app ABI filter.'
+}
+$nonTargetAarFiles = @($allAarNativeFiles | Where-Object {
+    $_.FullName.Substring($aarExtract.Length).Replace('\','/') -notmatch '(^|/)arm64-v8a/'
+})
+if ($nonTargetAarFiles.Count -gt 0) {
+    @($nonTargetAarFiles | ForEach-Object {
+        $relative = $_.FullName.Substring($aarExtract.Length).TrimStart('\').Replace('\','/')
+        "$relative sha256=$(Get-Sha256 $_.FullName)"
+    }) | Set-Content -LiteralPath (Join-Path $OutputDirectory 'libxray-nonshipped-native-abis.txt') -Encoding UTF8
+}
 
 $aarBomComponents = @()
 $aarBomDependencies = @()
@@ -470,16 +489,20 @@ foreach ($component in $components) {
         # disagree about the same bom-ref.
         $existing = $uniqueComponents[$ref]
         $existingIdentity = [ordered]@{
+            type = [string]$existing.type
             name = [string]$existing.name
             version = [string]$existing.version
             purl = [string]$existing.purl
             licenses = ConvertTo-Json -InputObject @($existing.licenses) -Depth 30 -Compress
+            evidence = ConvertTo-Json -InputObject $existing.evidence -Depth 30 -Compress
         } | ConvertTo-Json -Depth 30 -Compress
         $newIdentity = [ordered]@{
+            type = [string]$component.type
             name = [string]$component.name
             version = [string]$component.version
             purl = [string]$component.purl
             licenses = ConvertTo-Json -InputObject @($component.licenses) -Depth 30 -Compress
+            evidence = ConvertTo-Json -InputObject $component.evidence -Depth 30 -Compress
         } | ConvertTo-Json -Depth 30 -Compress
         if ($existingIdentity -ne $newIdentity) {
             throw "Conflicting duplicate bom-ref in native inventory: $ref"
