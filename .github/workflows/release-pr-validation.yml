@@ -118,6 +118,13 @@ jobs:
             if ($property -and $property.Value) { ([string]$property.Value -split '\?')[0] }
           })
           foreach ($artifact in $inventory) {
+            $artifactFiles = @($artifact.files)
+            if ([int]$artifact.licenseFileCount -ne $artifactFiles.Count) {
+              throw "License file count mismatch for $($artifact.name)"
+            }
+            if ($artifactFiles.Count -gt 0 -and [string]::IsNullOrWhiteSpace([string]$artifact.bundlePath)) {
+              throw "License bundle path missing for $($artifact.name)"
+            }
             if ([string]$artifact.artifactSha256 -notmatch '^[0-9a-f]{64}$') {
               throw "Invalid artifact SHA-256 for $($artifact.name)"
             }
