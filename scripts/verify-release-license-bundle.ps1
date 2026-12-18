@@ -126,6 +126,11 @@ function Test-UnresolvedLicenseEntries($Entries) {
         }
         $expressionProperty = $entry.PSObject.Properties['expression']
         $expression = if ($expressionProperty) { [string]$expressionProperty.Value } else { '' }
+        if ([string]::IsNullOrWhiteSpace($licenseId) -and
+            [string]::IsNullOrWhiteSpace($licenseName) -and
+            [string]::IsNullOrWhiteSpace($expression)) {
+            return $true
+        }
         foreach ($candidate in @($licenseId, $licenseName, $expression)) {
             if ($candidate -match '(?i)(^|[\s()])(?:NOASSERTION|NONE|UNLICENSED|UNKNOWN|UNSPECIFIED)(?=$|[\s()])') {
                 return $true
