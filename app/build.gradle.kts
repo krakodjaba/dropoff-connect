@@ -468,10 +468,10 @@ fun verifyLicenseInventoryInApk(zip: ZipFile, inventoryFile: java.io.File, inven
     }
 }
 
-val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeIntegrity") {
+val verifyReleaseRuntimeArtifactInventory = tasks.register("verifyReleaseRuntimeArtifactInventory") {
     group = "verification"
-    description = "Verifies Arti and Lyrebird binaries in app-release.apk against pinned source Git blob IDs."
-    dependsOn("assembleRelease")
+    description = "Verifies the resolved Release runtime artifacts against the generated SBOM license inventory."
+    mustRunAfter(collectReleaseRuntimeLicenseTexts)
     doLast {
         val gradleLicenseInventoryFile = rootProject.file("licenses/SBOM/gradle-runtime-license-inventory.json")
         check(gradleLicenseInventoryFile.isFile) {
@@ -509,7 +509,14 @@ val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeInte
             }
         }
         logger.lifecycle("Verified ${actualArtifactHashes.size} Release runtime artifacts against license inventory SHA-256 pins.")
-
+    }
+}
+val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeIntegrity") {
+    group = "verification"
+    description = "Verifies Arti and Lyrebird binaries in app-release.apk against pinned source Git blob IDs."
+    dependsOn("assembleRelease")
+    dependsOn(verifyReleaseRuntimeArtifactInventory)
+    doLast {
         val apkFile = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
         check(apkFile.isFile) { "Release APK is missing: ${apkFile.absolutePath}" }
         ZipFile(apkFile).use { zip ->
