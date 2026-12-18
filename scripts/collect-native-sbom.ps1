@@ -182,6 +182,9 @@ if (-not (Test-Path $generatedArtiBom)) {
     if ($candidate) { $generatedArtiBom = $candidate.FullName }
 }
 if (-not (Test-Path $generatedArtiBom)) { throw 'cargo-cyclonedx completed but its JSON output could not be located.' }
+if ((Get-Sha256 $artiLock) -ne $artiLockSha256) {
+    throw 'cargo-cyclonedx modified the pinned Arti Cargo.lock; refusing a non-reproducible SBOM.'
+}
 Copy-Item -LiteralPath $generatedArtiBom -Destination $artiBom -Force
 $artiDocument = Get-Content -LiteralPath $artiBom -Raw | ConvertFrom-Json
 if ($artiDocument.bomFormat -ne 'CycloneDX' -or
