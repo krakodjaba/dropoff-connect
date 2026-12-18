@@ -223,7 +223,7 @@ foreach ($packageId in $artiResolvedPackageIds) {
     }
 }
 $artiLicenseInventoryPath = Join-Path $OutputDirectory 'arti-crate-license-inventory.json'
-$artiLicenseInventory | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $artiLicenseInventoryPath -Encoding UTF8
+ConvertTo-Json -InputObject @($artiLicenseInventory) -Depth 50 | Set-Content -LiteralPath $artiLicenseInventoryPath -Encoding UTF8
 $artiLicenseInventorySha256 = Get-CanonicalTextSha256 $artiLicenseInventoryPath
 $artiCargoMetadataCanonical = Get-CanonicalTextSha256 $artiMetadataPath
 
@@ -375,7 +375,7 @@ try {
             }
         }
         $lyrebirdLicenseInventoryPath = Join-Path $OutputDirectory 'lyrebird-module-license-inventory.json'
-$moduleLicenseInventory | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $lyrebirdLicenseInventoryPath -Encoding UTF8
+ConvertTo-Json -InputObject @($moduleLicenseInventory) -Depth 50 | Set-Content -LiteralPath $lyrebirdLicenseInventoryPath -Encoding UTF8
 $lyrebirdLicenseInventorySha256 = Get-CanonicalTextSha256 $lyrebirdLicenseInventoryPath
 
         Invoke-Checked $cyclonedxGoMod @(
