@@ -52,8 +52,14 @@ if ($native.bomFormat -ne 'CycloneDX' -or @($native.components).Count -lt 5) {
     throw 'Native transitive CycloneDX SBOM is missing, invalid, or implausibly incomplete.'
 }
 $nativeUnknown = @($native.components | Where-Object {
-    $declared = ($_.licenses -and @($_.licenses).Count -gt 0)
-    $evidence = ($_.evidence -and $_.evidence.licenses -and @($_.evidence.licenses).Count -gt 0)
+    $licenseProperty = $_.PSObject.Properties['licenses']
+    $evidenceProperty = $_.PSObject.Properties['evidence']
+    $declared = $licenseProperty -and @($licenseProperty.Value).Count -gt 0
+    $evidence = $false
+    if ($evidenceProperty -and $evidenceProperty.Value) {
+        $evidenceLicenses = $evidenceProperty.Value.PSObject.Properties['licenses']
+        $evidence = $evidenceLicenses -and @($evidenceLicenses.Value).Count -gt 0
+    }
     -not $declared -and -not $evidence
 })
 if ($nativeUnknown.Count -gt 0) {
