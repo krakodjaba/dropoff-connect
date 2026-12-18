@@ -170,58 +170,92 @@ if (-not $artiMetadata.resolve -or @($artiMetadata.resolve.nodes).Count -lt 1) {
 
 # Publish a path-free metadata record. Raw Cargo metadata contains absolute
 # manifest/source/cache paths that would disclose the runner's local profile.
-$sanitizedPackages = @($artiMetadata.packages | ForEach-Object {
-    [ordered]@{
-        id = [string]$_.id
-        name = [string]$_.name
-        version = [string]$_.version
-        source = [string]$_.source
-        license = [string]$_.license
-        licenseFile = [string]$_.license_file
-        dependencies = @($_.dependencies | ForEach-Object {
-            [ordered]@{
-                name = [string]$_.name
-                source = [string]$_.source
-                requirement = [string]$_.req
-                kind = [string]$_.kind
-                target = [string]$_.target
-                optional = [bool]$_.optional
-                defaultFeatures = [bool]$_.uses_default_features
-                features = @($_.features)
-            }
-        })
-        targets = @($_.targets | ForEach-Object {
-            [ordered]@{
-                name = [string]$_.name
-                kind = @($_.kind)
-                crateTypes = @($_.crate_types)
-            }
-        })
+$artiPackageIdMap = @{}
+foreach ($package in $artiMetadata.packages) {
+    $rawPackageId = [string]$package.id
+    $canonicalPackageId = if ($rawPackageId -match '^path\+file:') {
+        "pkg:cargo/$($package.name)@$($package.version)"
+    } else {
+        $rawPackageId
     }
-})
-$sanitizedResolvedNodes = @($artiMetadata.resolve.nodes | ForEach-Object {
-    [ordered]@{
-        packageId = [string]$_.id
-        dependencies = @($_.deps | ForEach-Object {
-            [ordered]@{
-                name = [string]$_.name
-                packageId = [string]$_.pkg
-                kinds = @($_.dep_kinds | ForEach-Object {
-                    [ordered]@{
-                        kind = [string]$_.kind
-                        target = [string]$_.target
-                    }
-                })
-            }
-        })
+    if ($artiPackageIdMap.Values -contains $canonicalPackageId) {
+        throw "Arti Cargo metadata contains duplicate canonical package identity: $canonicalPackageId"
     }
-})
+    $artiPackageIdMap[$rawPackageId] = $canonicalPackageId
+}
+$sanitizedPackages = @()
+foreach ($package in $artiMetadata.packages) {
+    $sanitizedDependencies = @()
+    foreach ($dependency in $package.dependencies) {
+        $sanitizedDependencies += [ordered]@{
+            name = [string]$dependency.name
+            source = [string]$dependency.source
+            requirement = [string]$dependency.req
+            kind = [string]$dependency.kind
+            target = [string]$dependency.target
+            optional = [bool]$dependency.optional
+            defaultFeatures = [bool]$dependency.uses_default_features
+            features = @($dependency.features)
+        }
+    }
+    $sanitizedTargets = @()
+    foreach ($target in $package.targets) {
+        $sanitizedTargets += [ordered]@{
+            name = [string]$target.name
+            kind = @($target.kind)
+            crateTypes = @($target.crate_types)
+        }
+    }
+    $sanitizedPackages += [ordered]@{
+        id = $artiPackageIdMap[[string]$package.id]
+        name = [string]$package.name
+        version = [string]$package.version
+        source = [string]$package.source
+        license = [string]$package.license
+        licenseFile = [string]$package.license_file
+        dependencies = $sanitizedDependencies
+        targets = $sanitizedTargets
+    }
+}
+$sanitizedResolvedNodes = @()
+foreach ($node in $artiMetadata.resolve.nodes) {
+    $rawNodeId = [string]$node.id
+    if (-not $artiPackageIdMap.ContainsKey($rawNodeId)) {
+        throw "Arti resolved graph contains an unknown package node: $rawNodeId"
+    }
+    $sanitizedNodeDependencies = @()
+    foreach ($dependency in $node.deps) {
+        $rawDependencyId = [string]$dependency.pkg
+        if (-not $artiPackageIdMap.ContainsKey($rawDependencyId)) {
+            throw "Arti resolved graph contains an unknown dependency node: $rawDependencyId"
+        }
+        $sanitizedKinds = @()
+        foreach ($kind in $dependency.dep_kinds) {
+            $sanitizedKinds += [ordered]@{
+                kind = [string]$kind.kind
+                target = [string]$kind.target
+            }
+        }
+        $sanitizedNodeDependencies += [ordered]@{
+            name = [string]$dependency.name
+            packageId = $artiPackageIdMap[$rawDependencyId]
+            kinds = $sanitizedKinds
+        }
+    }
+    $sanitizedResolvedNodes += [ordered]@{
+        packageId = $artiPackageIdMap[$rawNodeId]
+        dependencies = $sanitizedNodeDependencies
+    }
+}
+if (-not $artiPackageIdMap.ContainsKey([string]$artiMetadata.resolve.root)) {
+    throw 'Arti Cargo metadata root package is missing from the package index.'
+}
 $sanitizedMetadata = [ordered]@{
     schemaVersion = 1
     target = $artiTarget
     features = $artiFeatures
     cargoLockSha256 = $artiLockSha256
-    rootPackageId = [string]$artiMetadata.resolve.root
+    rootPackageId = $artiPackageIdMap[[string]$artiMetadata.resolve.root]
     packages = $sanitizedPackages
     resolvedNodes = $sanitizedResolvedNodes
 }
