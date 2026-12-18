@@ -22,6 +22,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdc1fdd9d7e7e7f2e7c1c6b0f2d6d7f0f3f5a # v1
+        with:
+          toolchain: stable
+          cache: false
+
       - name: Verify native analysis prerequisites
         shell: powershell
         run: |
