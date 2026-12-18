@@ -23,7 +23,7 @@
 - [ ] IPv4/IPv6, DNS, Wi-Fi/cellular handover и fail-closed fault injection.
 - [ ] Проверка Arti/Lyrebird child process cleanup после аварийного сброса.
 - [x] Первичная инвентаризация прямых зависимостей и upstream-лицензий; см. docs/THIRD_PARTY_NOTICES.md.
-- [x] Добавлен CycloneDX Gradle plugin 3.6.1 и задача генерации resolved app dependency SBOM.
+- [x] Добавлен CycloneDX Gradle plugin 3.6.1 и задача генерации aggregate app dependency SBOM (direct + transitive).
 - [x] Добавлен direct native component inventory (не полный SBOM).
 - [ ] Полный SPDX/CycloneDX SBOM, транзитивный Rust/Go license inventory и проверка состава AAR/APK.
 - [x] Добавлен экран приложения «Открытые лицензии»; Gradle вкладывает известные license assets в APK, Release integrity task проверяет их наличие.
