@@ -192,27 +192,10 @@ jobs:
           }
           if ($gradleInventory.Count -lt 1) { throw 'Gradle runtime license inventory is empty.' }
 
-      - name: Upload native SBOM and license review artifacts
+      - name: Upload complete release SBOM and license evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dropoff-native-sbom-${{ github.run_number }}
-          path: |
-            licenses/SBOM/native-transitive.cdx.json
-            licenses/SBOM/native-license-review.json
-            licenses/SBOM/arti-native.cdx.json
-            licenses/SBOM/lyrebird-native.cdx.json
-            licenses/SBOM/arti-cargo-metadata.json
-            licenses/SBOM/arti-crate-license-inventory.json
-            licenses/SBOM/libxray-*.cdx.json
-            licenses/SBOM/libxray-nonshipped-native-abis.txt
-            licenses/SBOM/lyrebird-module-license-inventory.json
-            licenses/SBOM/NATIVE-SBOM-MANIFEST.txt
-            licenses/SBOM/upstream-licenses/arti-dependencies/**
-            licenses/SBOM/upstream-licenses/arti-2.9.0/**
-            licenses/SBOM/upstream-licenses/lyrebird-dependencies/**
-            licenses/SBOM/upstream-licenses/lyrebird-0.10.1/**
-            licenses/SBOM/upstream-licenses/libxray-aar/**
-            licenses/arti-2.9.0/**
-            licenses/lyrebird-0.10.1/**
+          name: dropoff-release-license-evidence-${{ github.run_number }}
+          path: licenses
           if-no-files-found: error
           retention-days: 30
