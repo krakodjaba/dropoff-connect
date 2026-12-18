@@ -34,19 +34,36 @@ function Get-FileSha256([string]$Path) {
 function Test-LicenseInventoryFiles($Inventory, [string]$InventoryName) {
     $base = Join-Path $root 'licenses\SBOM'
     foreach ($entry in @($Inventory)) {
-        if ([int]$entry.licenseFileCount -lt 1 -or @($entry.files).Count -ne [int]$entry.licenseFileCount) {
-            $entryName = if ($entry.PSObject.Properties['package']) { [string]$entry.package } else { [string]$entry.module }
+        $countProperty = $entry.PSObject.Properties['licenseFileCount']
+        $filesProperty = $entry.PSObject.Properties['files']
+        if (-not $countProperty -or $null -eq $countProperty.Value -or -not $filesProperty) {
+            throw "$InventoryName inventory entry is missing license file count/list metadata."
+        }
+        $fileCount = [int]$countProperty.Value
+        $files = @($filesProperty.Value)
+        if ($fileCount -lt 0 -or $files.Count -ne $fileCount) {
+            if ($entry.PSObject.Properties['package']) { $entryName = [string]$entry.package }
+            elseif ($entry.PSObject.Properties['module']) { $entryName = [string]$entry.module }
+            else { $entryName = [string]$entry.name }
             throw "$InventoryName entry has an incomplete license-file list: $entryName@$($entry.version)"
         }
-        $relativeBundlePath = [string]$entry.bundlePath
+        if ($fileCount -eq 0) { continue }
+
+        $bundlePathProperty = $entry.PSObject.Properties['bundlePath']
+        $relativeBundlePath = if ($bundlePathProperty) { [string]$bundlePathProperty.Value } else { '' }
         if ([string]::IsNullOrWhiteSpace($relativeBundlePath) -or
             [IO.Path]::IsPathRooted($relativeBundlePath) -or
             $relativeBundlePath -match '(^|[\\/])\.\.([\\/]|$)') {
             throw "$InventoryName entry has an unsafe or missing bundlePath."
         }
         $entryRoot = Join-Path $base ($relativeBundlePath -replace '/', '\')
-        foreach ($licenseFile in @($entry.files)) {
-            $relativeFilePath = [string]$licenseFile.path
+        foreach ($licenseFile in $files) {
+            $pathProperty = $licenseFile.PSObject.Properties['path']
+            $hashProperty = $licenseFile.PSObject.Properties['sha256']
+            if (-not $pathProperty -or -not $hashProperty) {
+                throw "$InventoryName contains a license file record without path/SHA-256."
+            }
+            $relativeFilePath = [string]$pathProperty.Value
             if ([string]::IsNullOrWhiteSpace($relativeFilePath) -or
                 [IO.Path]::IsPathRooted($relativeFilePath) -or
                 $relativeFilePath -match '(^|[\\/])\.\.([\\/]|$)') {
@@ -56,13 +73,12 @@ function Test-LicenseInventoryFiles($Inventory, [string]$InventoryName) {
             if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
                 throw "$InventoryName license text is missing from release bundle: $relativeBundlePath/$relativeFilePath"
             }
-            if ((Get-FileSha256 $filePath) -ne [string]$licenseFile.sha256) {
+            if ((Get-FileSha256 $filePath) -ne [string]$hashProperty.Value) {
                 throw "$InventoryName license text hash mismatch: $relativeBundlePath/$relativeFilePath"
             }
         }
     }
 }
-
 $firstPartyLicense = Require-File 'LICENSE'
 $gradleBom = Require-File 'app\build\reports\cyclonedx\bom.json'
 $nativeBom = Require-File 'licenses\SBOM\native-transitive.cdx.json'
