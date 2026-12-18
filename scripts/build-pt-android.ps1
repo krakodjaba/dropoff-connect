@@ -303,6 +303,7 @@ try {
         "lyrebird=$LyrebirdVersion"
         "go=$GoVersion"
         "source_marker=$sourceMarkerText"
+        "source_commit=$LyrebirdExpectedCommit"
         "module_inventory=$moduleInventoryStatus"
         'target=android/arm64'
         'cgo=enabled'
