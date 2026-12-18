@@ -135,6 +135,14 @@ if ($lyrebirdMissingLicenseFiles.Count -gt 0) {
     throw "Lyrebird Go modules are missing captured upstream license files: $($names -join ', ')"
 }
 $nativeProperties = @($native.metadata.properties)
+$expectedLyrebirdCommit = '0332f937b7406783ce894a9e2d300333a82b4790'
+$lyrebirdCommitProperties = @($nativeProperties | Where-Object {
+    $_.name -in @('dropoff:upstream-commit', 'dropoff:lyrebird-expected-commit') -and
+    [string]$_.value -eq $expectedLyrebirdCommit
+})
+if ($lyrebirdCommitProperties.Count -ne 2) {
+    throw 'Native SBOM does not prove the pinned Lyrebird 0.10.1 source commit.'
+}
 $expectedInventoryDigests = @(
     @{ name = 'dropoff:arti-cargo-metadata-sha256'; value = $artiMetadataDigest },
     @{ name = 'dropoff:arti-license-inventory-sha256'; value = (Get-CanonicalTextSha256 $artiLicenseInventoryFile) },
