@@ -6,6 +6,18 @@ Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $missing = [System.Collections.Generic.List[string]]::new()
 
+function Get-CanonicalTextSha256([string]$Path) {
+    $content = Get-Content -LiteralPath $Path -Raw
+    $content = $content.TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n")
+    $bytes = [Text.Encoding]::UTF8.GetBytes($content)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        return ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+}
+
 function Require-File([string]$RelativePath) {
     $path = Join-Path $root $RelativePath
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
@@ -70,7 +82,7 @@ if ($nativeUnknown.Count -gt 0) {
 }
 
 $review = Get-Content -LiteralPath $licenseReview -Raw | ConvertFrom-Json
-$nativeBomHash = (Get-FileHash -LiteralPath $nativeBom -Algorithm SHA256).Hash.ToLowerInvariant()
+$nativeBomHash = Get-CanonicalTextSha256 $nativeBom
 if ($review.nativeSbomSha256 -ne $nativeBomHash) {
     throw 'Native license review is bound to a different SBOM hash.'
 }
