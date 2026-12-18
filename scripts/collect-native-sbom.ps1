@@ -240,7 +240,7 @@ if ((Get-Sha256 $artiLock) -ne $artiLockSha256) {
 Copy-Item -LiteralPath $generatedArtiBom -Destination $artiBom -Force
 $artiDocument = Get-Content -LiteralPath $artiBom -Raw | ConvertFrom-Json
 if ($artiDocument.bomFormat -ne 'CycloneDX' -or
-    $artiDocument.specVersion -ne '1.5' -or
+    $artiDocument.specVersion -ne '1.6' -or
     @($artiDocument.components).Count -lt 1 -or
     -not $artiDocument.metadata -or
     -not $artiDocument.metadata.component -or
