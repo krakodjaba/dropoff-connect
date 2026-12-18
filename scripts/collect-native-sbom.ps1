@@ -175,11 +175,18 @@ try {
     Pop-Location
 }
 $generatedArtiBom = Join-Path $artiSource.FullName 'arti-native.json'
-if (-not (Test-Path $generatedArtiBom)) { $generatedArtiBom = Join-Path $artiSource.FullName 'bom.json' }
 if (-not (Test-Path $generatedArtiBom)) {
-    $candidate = Get-ChildItem -LiteralPath $artiSource.FullName -Filter '*.json' -File |
-        Where-Object { $_.Name -match 'arti|bom' } | Select-Object -First 1
-    if ($candidate) { $generatedArtiBom = $candidate.FullName }
+    $defaultArtiBom = Join-Path $artiSource.FullName 'bom.json'
+    if (Test-Path $defaultArtiBom) {
+        $generatedArtiBom = $defaultArtiBom
+    } else {
+        $candidates = @(Get-ChildItem -LiteralPath $artiSource.FullName -Filter '*.json' -File |
+            Where-Object { $_.Name -match 'arti|bom' })
+        if ($candidates.Count -ne 1) {
+            throw "cargo-cyclonedx output is ambiguous: found $($candidates.Count) candidate BOM files."
+        }
+        $generatedArtiBom = $candidates[0].FullName
+    }
 }
 if (-not (Test-Path $generatedArtiBom)) { throw 'cargo-cyclonedx completed but its JSON output could not be located.' }
 if ((Get-Sha256 $artiLock) -ne $artiLockSha256) {
