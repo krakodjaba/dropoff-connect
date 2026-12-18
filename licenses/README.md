@@ -13,7 +13,7 @@ The root `LICENSE` applies only to first-party DROP//OFF files. It does not reli
 
 ## Native inventory workflow
 
-Run **Actions → Native SBOM and License Inventory → Run workflow** on `main`. The workflow:
+Run **Actions → Native SBOM and License Inventory → Run workflow** on `main` to generate the official artifact for the release commit. Before merge, `release-pr-validation.yml` also runs the same collector on an ephemeral GitHub-hosted Windows runner with no secrets; its artifacts are validation evidence only and are not release approval. The main-only workflow:
 
 1. Resolves Arti 2.9.0 for the exact Android target and feature set with a pinned CycloneDX Cargo generator.
 2. Resolves the Lyrebird 0.10.1 Android/arm64 application graph and captures the immutable official Tor Project source commit.
