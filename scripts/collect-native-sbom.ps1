@@ -667,8 +667,9 @@ foreach ($nativeFile in $aarNativeFiles) {
         if ($binaryDocument.bomFormat -ne 'CycloneDX' -or
             $binaryDocument.specVersion -ne '1.6' -or
             -not $binaryDocument.metadata -or
-            -not $binaryDocument.metadata.component) {
-            throw "Go binary SBOM is invalid for $($nativeFile.Name)."
+            -not $binaryDocument.metadata.component -or
+            [string]$binaryDocument.metadata.component.version -ne $libXrayVersion) {
+            throw "Go binary SBOM is invalid or has the wrong pinned libXray version for $($nativeFile.Name)."
         }
         $binaryRootRef = [string]$binaryDocument.metadata.component.'bom-ref'
         $nativeRootRef = "urn:dropoff:libxray:$($nativeFile.Name):$($nativeFile.BaseName)"
