@@ -54,21 +54,7 @@ try {
     if (-not $sdk) { $sdk = $env:ANDROID_SDK_ROOT }
     if (-not $sdk) { $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
     $buildToolsRoot = Join-Path $sdk 'build-tools'
-    $buildTools = Get-ChildItem $buildToolsRoot -Directory | Sort-Object { [version]($_.Name -replace '-.*
-    if (-not $buildTools) { throw 'Android SDK Build Tools not found.' }
-    $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
-    if (-not (Test-Path $apksigner)) { throw "apksigner not found: $apksigner" }
-    & $apksigner verify --verbose --print-certs $apk
-    if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }
-
-    $hash = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -NoNewline -Encoding ascii -Path "$apk.sha256" -Value "$hash  app-release.apk"
-    Write-Host "Release APK: $apk" -ForegroundColor Green
-    Write-Host "SHA-256: $hash"
-} finally {
-    Pop-Location
-}
-, '') } -Descending | Select-Object -First 1
+    $buildTools = Get-ChildItem $buildToolsRoot -Directory | Sort-Object { [version]($_.Name -replace '-.*$', '') } -Descending | Select-Object -First 1
     if (-not $buildTools) { throw 'Android SDK Build Tools not found.' }
     $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
     if (-not (Test-Path $apksigner)) { throw "apksigner not found: $apksigner" }
