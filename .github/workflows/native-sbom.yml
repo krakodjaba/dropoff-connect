@@ -192,6 +192,47 @@ jobs:
           }
           if ($gradleInventory.Count -lt 1) { throw 'Gradle runtime license inventory is empty.' }
 
+      - name: Verify generated Gradle license inventory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $inventoryPath = 'licenses/SBOM/gradle-runtime-license-inventory.json'
+          $bomPath = 'licenses/SBOM/gradle-runtime.cdx.json'
+          if (-not (Test-Path $inventoryPath)) { throw "Missing $inventoryPath" }
+          if (-not (Test-Path $bomPath)) { throw "Missing $bomPath" }
+          $inventory = @(Get-Content -LiteralPath $inventoryPath -Raw | ConvertFrom-Json)
+          $bom = Get-Content -LiteralPath $bomPath -Raw | ConvertFrom-Json
+          if ($inventory.Count -lt 1 -or @($bom.components).Count -lt 1) {
+            throw 'Gradle runtime inventory or CycloneDX BOM is empty.'
+          }
+          $bomPurls = @($bom.components | ForEach-Object {
+            $property = $_.PSObject.Properties['purl']
+            if ($property -and $property.Value) { ([string]$property.Value -split '\?')[0] }
+          })
+          foreach ($artifact in $inventory) {
+            if ([string]$artifact.artifactSha256 -notmatch '^[0-9a-f]{64}$') {
+              throw "Invalid artifact SHA-256 for $($artifact.name)"
+            }
+            if (-not [string]::IsNullOrWhiteSpace([string]$artifact.purl)) {
+              $purl = ([string]$artifact.purl -split '\?')[0]
+              if ($bomPurls -notcontains $purl) { throw "Artifact missing from CycloneDX BOM: $purl" }
+            }
+            foreach ($file in @($artifact.files)) {
+              $base = Join-Path $PWD 'licenses/SBOM'
+              $relative = [string]$artifact.bundlePath
+              $fileRelative = [string]$file.path
+              if ([IO.Path]::IsPathRooted($relative) -or $relative -match '(^|[\\/])\.\.([\\/]|$)' -or
+                  [IO.Path]::IsPathRooted($fileRelative) -or $fileRelative -match '(^|[\\/])\.\.([\\/]|$)') {
+                throw 'Unsafe path in generated Gradle license inventory.'
+              }
+              $path = Join-Path (Join-Path $base ($relative -replace '/', [IO.Path]::DirectorySeparatorChar)) ($fileRelative -replace '/', [IO.Path]::DirectorySeparatorChar)
+              if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing bundled license file: $path" }
+              $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($actual -ne [string]$file.sha256) { throw "License file SHA-256 mismatch: $path" }
+            }
+          }
+          Write-Host "Verified $($inventory.Count) runtime artifacts; $(@($inventory | Where-Object { [int]$_.licenseFileCount -eq 0 }).Count) have no embedded license files."
+
       - name: Upload complete release SBOM and license evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
