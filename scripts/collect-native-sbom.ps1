@@ -18,13 +18,18 @@ $gradleBuildFile = Get-Content -LiteralPath (Join-Path $root 'app\build.gradle.k
 $appVersionMatch = [regex]::Match($gradleBuildFile, 'versionName\s*=\s*"([^"]+)"')
 if (-not $appVersionMatch.Success) { throw 'Unable to read Android versionName for native SBOM metadata.' }
 $appVersion = $appVersionMatch.Groups[1].Value
-$toolRoot = Join-Path $root '.build\native-sbom-tools'
-$sourceRoot = Join-Path $root '.build\native-sbom-sources'
-$downloadRoot = Join-Path $root '.build\downloads'
-$goRoot = Join-Path $root ".build\go$goVersion"
+$OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+$tempBase = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP } else { $env:TEMP }
+if ([string]::IsNullOrWhiteSpace($tempBase)) { throw 'RUNNER_TEMP or TEMP is required for isolated native SBOM tooling.' }
+$tempRoot = Join-Path $tempBase 'dropoff-native-sbom'
+if (Test-Path $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
+$toolRoot = Join-Path $tempRoot 'tools'
+$sourceRoot = Join-Path $tempRoot 'sources'
+$downloadRoot = Join-Path $tempRoot 'downloads'
+$goRoot = Join-Path $tempRoot "go$goVersion"
 $goExe = Join-Path $goRoot 'go\bin\go.exe'
 $goBin = Join-Path $toolRoot 'go-bin'
-$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$cargoHome = Join-Path $tempRoot 'cargo-home'
 $cargoCycloneDxVersion = '0.5.10'
 $cyclonedxGoModVersion = 'v1.12.0'
 
@@ -75,15 +80,42 @@ function Copy-LicenseFiles([string]$SourceDirectory, [string]$DestinationDirecto
 Require-Command 'cargo'
 Require-Command 'git'
 Require-Command 'rustc'
-New-Item -ItemType Directory -Force -Path $OutputDirectory, $toolRoot, $sourceRoot, $downloadRoot, $goBin | Out-Null
-$OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+New-Item -ItemType Directory -Force -Path $OutputDirectory, $toolRoot, $sourceRoot, $downloadRoot, $goBin, $cargoHome | Out-Null
 
-# Pinned Rust SBOM generator.
-$cargoCycloneDx = Join-Path $cargoHome 'bin\cargo-cyclonedx.exe'
-if (-not (Test-Path $cargoCycloneDx)) {
-    Invoke-Checked 'cargo' @('install', 'cargo-cyclonedx', '--version', $cargoCycloneDxVersion, '--locked') 'Unable to install pinned cargo-cyclonedx'
+# Remove stale generated outputs while preserving the human-maintained SBOM README.
+$generatedNames = @(
+    'arti-native.cdx.json', 'lyrebird-native.cdx.json', 'native-transitive.cdx.json',
+    'native-license-review.json', 'arti-cargo-metadata.json',
+    'arti-crate-license-inventory.json', 'lyrebird-module-license-inventory.json',
+    'libxray-nonshipped-native-abis.txt', 'NATIVE-SBOM-MANIFEST.txt'
+)
+foreach ($name in $generatedNames) {
+    $path = Join-Path $OutputDirectory $name
+    if (Test-Path $path) { Remove-Item -LiteralPath $path -Force }
 }
-if (-not (Test-Path $cargoCycloneDx)) { throw "cargo-cyclonedx $cargoCycloneDxVersion was not installed." }
+Get-ChildItem -LiteralPath $OutputDirectory -Filter 'libxray-*.cdx.json' -File -ErrorAction SilentlyContinue |
+    Remove-Item -Force
+$upstreamLicenseRoot = Join-Path $OutputDirectory 'upstream-licenses'
+if (Test-Path $upstreamLicenseRoot) { Remove-Item -LiteralPath $upstreamLicenseRoot -Recurse -Force }
+foreach ($generatedLicenseDir in @(
+    (Join-Path $root 'licenses\arti-2.9.0'),
+    (Join-Path $root 'licenses\lyrebird-0.10.1')
+)) {
+    if (Test-Path $generatedLicenseDir) { Remove-Item -LiteralPath $generatedLicenseDir -Recurse -Force }
+}
+
+# Use a clean, per-run Cargo home so stale tools/cache entries on the persistent
+# self-hosted runner cannot silently satisfy the pinned generator/source inputs.
+$oldCargoHome = $env:CARGO_HOME
+$env:CARGO_HOME = $cargoHome
+try {
+    $cargoCycloneDx = Join-Path $cargoHome 'bin\cargo-cyclonedx.exe'
+    Invoke-Checked 'cargo' @('install', 'cargo-cyclonedx', '--version', $cargoCycloneDxVersion, '--locked', '--force') 'Unable to install pinned cargo-cyclonedx'
+    if (-not (Test-Path $cargoCycloneDx)) { throw "cargo-cyclonedx $cargoCycloneDxVersion was not installed." }
+    $cargoCycloneDxVersionOutput = (& $cargoCycloneDx --version 2>&1 | Out-String).Trim()
+    if ($cargoCycloneDxVersionOutput -notmatch [regex]::Escape($cargoCycloneDxVersion)) {
+        throw "Unexpected cargo-cyclonedx version: $cargoCycloneDxVersionOutput"
+    }
 
 # Locate the exact crates.io source package. If it is not cached, resolve it with
 # a temporary probe manifest; no native runtime binary is rebuilt or replaced.
@@ -320,6 +352,10 @@ $artiLicenseInventoryPath = Join-Path $OutputDirectory 'arti-crate-license-inven
 ConvertTo-Json -InputObject @($artiLicenseInventory) -Depth 50 | Set-Content -LiteralPath $artiLicenseInventoryPath -Encoding UTF8
 $artiLicenseInventorySha256 = Get-CanonicalTextSha256 $artiLicenseInventoryPath
 $artiCargoMetadataCanonical = Get-CanonicalTextSha256 $artiMetadataPath
+} finally {
+    $env:CARGO_HOME = $oldCargoHome
+}
+
 
 $artiLicenseOutput = Join-Path $OutputDirectory 'upstream-licenses\arti-2.9.0'
 Copy-LicenseFiles -SourceDirectory $artiSource.FullName -DestinationDirectory $artiLicenseOutput
