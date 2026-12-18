@@ -154,21 +154,19 @@ if ($artiDocument.bomFormat -ne 'CycloneDX' -or
 # Export the exact feature- and target-resolved Cargo package graph used by Arti.
 # This is also the source of the transitive crate license-text inventory.
 $artiMetadataPath = Join-Path $OutputDirectory 'arti-cargo-metadata.json'
-Invoke-Checked 'cargo' @(
+$artiMetadataArgs = @(
     'metadata', '--format-version', '1', '--locked',
     '--manifest-path', $artiManifest,
     '--no-default-features', '--features', $artiFeatures,
     '--filter-platform', $artiTarget
-) 'Cargo metadata failed for the pinned Arti target/features'
-$artiMetadata = Get-Content -LiteralPath $artiMetadataPath -Raw -ErrorAction SilentlyContinue
-if ([string]::IsNullOrWhiteSpace($artiMetadata)) {
-    # Re-run with stdout redirected to a file; keep stderr visible for diagnostics.
-    & cargo metadata --format-version 1 --locked --manifest-path $artiManifest --no-default-features --features $artiFeatures --filter-platform $artiTarget |
-        Set-Content -LiteralPath $artiMetadataPath -Encoding UTF8
-    if ($LASTEXITCODE -ne 0) { throw 'Unable to persist Arti Cargo metadata.' }
-    $artiMetadata = Get-Content -LiteralPath $artiMetadataPath -Raw
+)
+& cargo @artiMetadataArgs | Set-Content -LiteralPath $artiMetadataPath -Encoding UTF8
+if ($LASTEXITCODE -ne 0) { throw 'Cargo metadata failed for the pinned Arti target/features.' }
+$artiMetadata = Get-Content -LiteralPath $artiMetadataPath -Raw | ConvertFrom-Json
+if (-not $artiMetadata.resolve -or @($artiMetadata.resolve.nodes).Count -lt 1) {
+    throw 'Arti Cargo metadata has no resolved dependency graph.'
 }
-$artiMetadata = $artiMetadata | ConvertFrom-Json
+
 if (-not $artiMetadata.resolve -or @($artiMetadata.resolve.nodes).Count -lt 1) {
     throw 'Arti Cargo metadata has no resolved dependency graph.'
 }
