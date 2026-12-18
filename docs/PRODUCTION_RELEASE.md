@@ -101,7 +101,7 @@ Do not run `setup-release-signing.ps1` if the production key already exists: tha
 1. Merge the reviewed release changes into `main`.
 2. Confirm all CI checks are green on the exact intended commit.
 3. For an early signed prerelease, device acceptance and packet-capture checks may remain deferred. Do not describe that prerelease as generally available or production-validated.
-4. Confirm the SBOM, native dependency inventory, upstream license texts/notices and human approval document are complete.
+4. Confirm the Gradle runtime CycloneDX SBOM, native transitive CycloneDX SBOM, Arti/Go/Gradle runtime license inventories, extracted upstream LICENSE/NOTICE resources and digest-bound human approval are complete.
 5. Update Gradle `versionName` (and `versionCode` as required), merge that change, and wait for CI.
 6. Create the tag on the exact current `main` commit. Example only:
 
@@ -134,6 +134,6 @@ The workflow creates a draft Release, uploads all assets, and publishes it only 
 
 ## Current release blockers
 
-The repository's license documentation currently marks binary redistribution as **BLOCKED**. Device acceptance is not a blocker for the first signed prerelease, but the workflow must remain blocked until the complete native/transitive SBOM, license review, Arti/Lyrebird upstream license texts and a human-reviewed `licenses/RELEASE_APPROVED.md` are present. Do not fabricate these files to make the workflow green.
+The repository's license documentation currently marks binary redistribution as **BLOCKED**. Device acceptance is not a blocker for the first signed prerelease, but the workflow must remain blocked until the native and Gradle runtime SBOMs, Arti/Go/Gradle runtime license inventories, extracted license/NOTICE resources, approved native review queue and digest-bound human-reviewed `licenses/RELEASE_APPROVED.md` are present. The approval binds the exact SBOMs, review decisions, license inventories and the count of Gradle artifacts without embedded license files. Do not fabricate these files to make the workflow green.
 
 No production tag or GitHub Release is created by this setup change.
