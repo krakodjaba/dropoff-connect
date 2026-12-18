@@ -210,6 +210,14 @@ if ($lyrebirdMissingLicenseFiles.Count -gt 0) {
     throw "Lyrebird Go modules are missing captured upstream license files: $($names -join ', ')"
 }
 $nativeProperties = @($native.metadata.properties)
+foreach ($toolPropertyName in @('dropoff:rustc-version', 'dropoff:cargo-version')) {
+    $toolProperty = @($nativeProperties | Where-Object {
+        $_.name -eq $toolPropertyName -and -not [string]::IsNullOrWhiteSpace([string]$_.value)
+    })
+    if ($toolProperty.Count -ne 1) {
+        throw "Native SBOM is missing toolchain provenance property: $toolPropertyName"
+    }
+}
 $expectedLyrebirdCommit = '0332f937b7406783ce894a9e2d300333a82b4790'
 $lyrebirdExpectedCommitProperties = @($nativeProperties | Where-Object {
     $_.name -eq 'dropoff:lyrebird-expected-commit' -and [string]$_.value -eq $expectedLyrebirdCommit
