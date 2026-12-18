@@ -1,5 +1,7 @@
 # Third-party license bundle status
 
+`THIRD_PARTY_NOTICES.md` is the public, release-facing notice document. The detailed engineering register and outstanding release checklist live in `docs/THIRD_PARTY_NOTICES.md` and are not copied into release assets.
+
 **Binary redistribution status: release-specific.** A signed binary may be distributed only when `RELEASE_APPROVED.md` binds the exact generated SBOM, review decisions and license inventories, and the release verifier passes.
 
 ## Existing source pins
