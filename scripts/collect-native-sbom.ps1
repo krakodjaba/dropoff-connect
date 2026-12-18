@@ -350,7 +350,7 @@ try {
                 throw "Go module source directory is unavailable: $modulePath@$moduleVersion"
             }
             $licenseFiles = @(Get-ChildItem -LiteralPath $moduleDir -File -Recurse |
-                Where-Object { $$_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$' })
+                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$' })
             $copiedFiles = @()
             if ($licenseFiles.Count -gt 0) {
                 $moduleIndex++
