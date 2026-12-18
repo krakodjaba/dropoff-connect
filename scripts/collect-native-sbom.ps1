@@ -272,7 +272,32 @@ try {
                 throw "Go module source directory is unavailable: $modulePath@$moduleVersion"
             }
             $licenseFiles = @(Get-ChildItem -LiteralPath $moduleDir -File -Recurse |
-                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)([-_.].*)?
+                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)([-_.].*)?$' })
+            $copiedFiles = @()
+            if ($licenseFiles.Count -gt 0) {
+                $moduleIndex++
+                $moduleLicenseDir = Join-Path $dependencyLicenseRoot ('module-{0:D3}' -f $moduleIndex)
+                foreach ($licenseFile in $licenseFiles) {
+                    $relativeLicensePath = $licenseFile.FullName.Substring($moduleDir.Length).TrimStart('\')
+                    $destination = Join-Path $moduleLicenseDir $relativeLicensePath
+                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+                    Copy-Item -LiteralPath $licenseFile.FullName -Destination $destination -Force
+                    $copiedFiles += [pscustomobject]@{
+                        path = $relativeLicensePath.Replace('\','/')
+                        sha256 = Get-Sha256 $licenseFile.FullName
+                    }
+                }
+            }
+            $moduleLicenseInventory += [pscustomobject]@{
+                module = $modulePath
+                version = $moduleVersion
+                licenseFileCount = $licenseFiles.Count
+                status = if ($licenseFiles.Count -gt 0) { 'license-files-captured' } else { 'no-license-file-found' }
+                files = $copiedFiles
+            }
+        }
+        $moduleLicenseInventory | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'lyrebird-module-license-inventory.json') -Encoding UTF8
+
         Invoke-Checked $cyclonedxGoMod @(
             'app', '-licenses', '-json', '-output', $lyrebirdBom,
             '-output-version', '1.6', '-main', './cmd/lyrebird', $lyrebirdRoot
