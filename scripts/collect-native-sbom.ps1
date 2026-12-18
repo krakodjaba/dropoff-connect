@@ -10,6 +10,7 @@ $artiVersion = '2.9.0'
 $artiTarget = 'aarch64-linux-android'
 $artiFeatures = 'tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite'
 $lyrebirdVersion = '0.10.1'
+$lyrebirdExpectedCommit = '0332f937b7406783ce894a9e2d300333a82b4790'
 $goVersion = '1.27.3'
 $goZipSha256 = 'f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff'
 $libXrayVersion = 'v26.11.9'
@@ -466,6 +467,9 @@ if ($LASTEXITCODE -ne 0 -or $lyrebirdTag -ne $lyrebirdVersion) {
     throw "Lyrebird source tag mismatch: expected $lyrebirdVersion, got '$lyrebirdTag'."
 }
 $lyrebirdCommit = (& git -C $lyrebirdRoot rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $lyrebirdCommit -ne $lyrebirdExpectedCommit) {
+    throw "Lyrebird 0.10.1 tag resolved to unexpected commit '$lyrebirdCommit'; expected '$lyrebirdExpectedCommit'."
+}
 $lyrebirdGoSum = Join-Path $lyrebirdRoot 'go.sum'
 if (-not (Test-Path $lyrebirdGoSum)) { throw 'Lyrebird go.sum is missing.' }
 $lyrebirdGoSumSha256 = Get-Sha256 $lyrebirdGoSum
@@ -895,6 +899,7 @@ $nativeBom = [ordered]@{
             @{ name = 'dropoff:arti-cargo-metadata-sha256'; value = $artiCargoMetadataCanonical },
             @{ name = 'dropoff:arti-license-inventory-sha256'; value = $artiLicenseInventorySha256 },
             @{ name = 'dropoff:lyrebird-version'; value = $lyrebirdVersion },
+            @{ name = 'dropoff:lyrebird-expected-commit'; value = $lyrebirdExpectedCommit },
             @{ name = 'dropoff:lyrebird-license-inventory-sha256'; value = $lyrebirdLicenseInventorySha256 },
             @{ name = 'dropoff:lyrebird-commit'; value = $lyrebirdCommit },
             @{ name = 'dropoff:lyrebird-go-sum-sha256'; value = $lyrebirdGoSumSha256 },
