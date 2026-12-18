@@ -58,6 +58,12 @@ jobs:
               throw "PowerShell syntax validation failed: $script"
             }
           }
+          $expectedLyrebirdCommit = '0332f937b7406783ce894a9e2d300333a82b4790'
+          foreach ($script in @('scripts\build-pt-android.ps1', 'scripts\collect-native-sbom.ps1', 'scripts\verify-release-license-bundle.ps1')) {
+            if ((Get-Content -LiteralPath $script -Raw) -notmatch [regex]::Escape($expectedLyrebirdCommit)) {
+              throw "Lyrebird source commit pin drift detected in $script"
+            }
+          }
 
       - name: Collect native SBOM and upstream license texts
         shell: powershell
