@@ -221,7 +221,7 @@ try {
                 $licenseFiles | Copy-Item -Destination $moduleLicenseDir -Force
             }
         }
-        Invoke-Checked $cyclonedxGoMod @('app', '-licenses', '-json', '-output', $lyrebirdBom, '-main', './cmd/lyrebird', '-packages', $lyrebirdRoot) 'cyclonedx-gomod failed for Lyrebird Android/arm64 application'
+        Invoke-Checked $cyclonedxGoMod @('app', '-licenses', '-json', '-output', $lyrebirdBom, '-main', './cmd/lyrebird', $lyrebirdRoot) 'cyclonedx-gomod failed for Lyrebird Android/arm64 application'
     } finally { Pop-Location }
 } finally {
     $env:GOOS = $oldGoOs; $env:GOARCH = $oldGoArch; $env:CGO_ENABLED = $oldCgo
@@ -261,8 +261,15 @@ foreach ($nativeFile in $aarNativeFiles) {
         $aarBomDependencies += @($aarBom.dependencies)
     }
     $relative = $nativeFile.FullName.Substring($aarExtract.Length).TrimStart('\').Replace('\','/')
+    $hasGoBuildInfo = ($goInfoExit -eq 0 -and $goInfo -match '(?m)^\s*path\s+')
+    $nativeComponentType = if ($hasGoBuildInfo) { 'file' } else { 'library' }
+    $nativeLicenseScope = if ($hasGoBuildInfo) {
+        'go-buildinfo-components-included-in-sbom'
+    } else {
+        'opaque-native-payload-requires-manual-provenance-and-license-review'
+    }
     $aarBomComponents += [pscustomobject]@{
-        type = if ($goInfoExit -eq 0 -and $goInfo -match '(?m)^\s*path\s+') { 'file' } else { 'library' }
+        type = $nativeComponentType
         name = $nativeFile.Name
         version = $libXrayVersion
         'bom-ref' = "urn:dropoff:libxray:$($nativeFile.Name):$($nativeFile.BaseName)"
@@ -270,7 +277,7 @@ foreach ($nativeFile in $aarNativeFiles) {
         purl = "pkg:generic/libxray/$($nativeFile.BaseName)@$libXrayVersion"
         properties = @(
             @{ name = 'dropoff:archive-path'; value = $relative },
-            @{ name = 'dropoff:license-scope'; value = if ($goInfoExit -eq 0 -and $goInfo -match '(?m)^\s*path\s+') { 'go-buildinfo-components-included-in-sbom' } else { 'opaque-native-payload-requires-manual-provenance-and-license-review' } }
+            @{ name = 'dropoff:license-scope'; value = $nativeLicenseScope }
         )
     }
 }
@@ -285,6 +292,23 @@ $aarComponent = [pscustomobject]@{
     properties = @(@{ name = 'dropoff:license-scope'; value = 'libXray wrapper only; embedded Xray-core is inventoried separately' })
 }
 $aarBomComponents += $aarComponent
+$aarOnlyBom = [ordered]@{
+    bomFormat = 'CycloneDX'
+    specVersion = '1.6'
+    version = 1
+    metadata = @{
+        component = @{
+            type = 'library'
+            name = 'libXray Android AAR native payload'
+            version = $libXrayVersion
+            'bom-ref' = "pkg:generic/libxray-aar-native@$libXrayVersion"
+            purl = "pkg:generic/libxray-aar-native@$libXrayVersion"
+        }
+    }
+    components = $aarBomComponents
+    dependencies = $aarBomDependencies
+}
+$aarOnlyBom | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $aarBomPath -Encoding UTF8
 
 # Merge the language-specific BOMs without discarding dependency edges or license
 # evidence. The result is a single CycloneDX 1.6 document for the native payload.
