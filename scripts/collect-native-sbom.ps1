@@ -142,6 +142,14 @@ if (-not (Test-Path $generatedArtiBom)) {
 }
 if (-not (Test-Path $generatedArtiBom)) { throw 'cargo-cyclonedx completed but its JSON output could not be located.' }
 Copy-Item -LiteralPath $generatedArtiBom -Destination $artiBom -Force
+$artiDocument = Get-Content -LiteralPath $artiBom -Raw | ConvertFrom-Json
+if ($artiDocument.bomFormat -ne 'CycloneDX' -or
+    $artiDocument.specVersion -ne '1.5' -or
+    @($artiDocument.components).Count -lt 1 -or
+    -not $artiDocument.metadata -or
+    -not $artiDocument.metadata.component) {
+    throw 'Arti CycloneDX output is invalid or does not match cargo-cyclonedx 0.5.10 output contract.'
+}
 
 $artiLicenseOutput = Join-Path $OutputDirectory 'upstream-licenses\arti-2.9.0'
 Copy-LicenseFiles -SourceDirectory $artiSource.FullName -DestinationDirectory $artiLicenseOutput
@@ -320,7 +328,11 @@ if ($aarHash -ne $libXrayAarSha256) {
 $aarExtract = Join-Path $sourceRoot 'libxray-aar'
 if (Test-Path $aarExtract) { Remove-Item -LiteralPath $aarExtract -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $aarExtract | Out-Null
-Expand-Archive -LiteralPath $aar -DestinationPath $aarExtract -Force
+# Expand-Archive validates the .zip extension; AAR is ZIP-formatted but has
+# a different extension, so stage an identical .zip copy before extraction.
+$aarZip = Join-Path $sourceRoot 'libxray-aar.zip'
+Copy-Item -LiteralPath $aar -Destination $aarZip -Force
+Expand-Archive -LiteralPath $aarZip -DestinationPath $aarExtract -Force
 
 $aarLicenseOutput = Join-Path $OutputDirectory 'upstream-licenses\libxray-aar'
 Copy-LicenseFiles -SourceDirectory $aarExtract -DestinationDirectory $aarLicenseOutput -Recurse
