@@ -40,7 +40,10 @@ jobs:
         run: |
           $scripts = @(
             'scripts\collect-native-sbom.ps1',
+            'scripts\build-arti-android.ps1',
             'scripts\build-pt-android.ps1',
+            'scripts\setup-release-signing.ps1',
+            'scripts\upload-release-signing-secrets.ps1',
             'scripts\verify-release-license-bundle.ps1',
             'scripts\prepare-release-license-bundle.ps1',
             'scripts\release.ps1'
