@@ -2,7 +2,7 @@
 param(
     [string]$Repository = 'krakodjaba/dropoff-connect',
     [string]$KeyAlias = 'dropoff-release',
-    [string]$KeystorePath = (Join-Path $env:USERPROFILE 'DROP-OFF\signing\dropoff-production.p12')
+    [string]$KeystorePath = (Join-Path $env:USERPROFILE 'DROP-OFF\signing-v2\dropoff-production.p12')
 )
 
 $ErrorActionPreference = 'Stop'
