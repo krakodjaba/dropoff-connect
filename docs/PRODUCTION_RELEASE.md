@@ -37,7 +37,7 @@ Configure:
 - Do **not** enable **Restrict creations** while the bypass list is empty: GitHub then permits only bypass actors to create matching tags, so nobody can create a production tag.
 - If creation must be restricted to a dedicated release identity, configure that identity as a bypass actor and protect its credentials. Remember that a bypass actor can bypass the ruleset's other rules too.
 
-The current repository ruleset has an empty bypass list and includes **Restrict creations**. This blocks every user from creating a new `v*` tag. Before the first release, remove only the **Restrict creations** rule; retain update/deletion restrictions. The release workflow independently checks `github.ref_protected`, the exact current `main` commit and Gradle version. Do not rely on naming conventions alone.
+The repository ruleset was verified on 18 December 2026: it is active for `refs/tags/v*`, has an empty bypass list, and enforces **Restrict updates**, **Restrict deletions** and non-fast-forward protection. **Restrict creations** is intentionally absent so the release operator can create the first version tag. The release workflow independently checks `github.ref_protected`, the exact current `main` commit and Gradle version. Do not rely on naming conventions alone.
 
 ### 2. Configure the production environment
 
