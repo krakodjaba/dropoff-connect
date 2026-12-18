@@ -121,11 +121,14 @@ $artiLockSha256 = Get-Sha256 $artiLock
 $artiBom = Join-Path $OutputDirectory 'arti-native.cdx.json'
 Push-Location $artiSource.FullName
 try {
+    # cargo-cyclonedx is a Cargo external subcommand. When invoking its
+    # installed executable directly, omit the "cyclonedx" subcommand token.
+    # Version 0.5.10 supports CycloneDX only through spec 1.5.
     Invoke-Checked $cargoCycloneDx @(
-        'cyclonedx', '--manifest-path', $artiManifest, '--format', 'json',
+        '--manifest-path', $artiManifest, '--format', 'json',
         '--describe', 'binaries', '--target', $artiTarget,
         '--no-default-features', '--features', $artiFeatures,
-        '--spec-version', '1.6', '--override-filename', 'arti-native'
+        '--spec-version', '1.5', '--override-filename', 'arti-native'
     ) 'cargo-cyclonedx failed for the pinned Arti feature set'
 } finally {
     Pop-Location
