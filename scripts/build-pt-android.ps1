@@ -111,7 +111,7 @@ if (-not $sourceReady) {
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         $cloneTemp = "$SourceRoot.clone-tmp"
         if (Test-Path $cloneTemp) { Remove-Item -Recurse -Force $cloneTemp }
-        Write-Host "Fetching official Lyrebird tag $LyrebirdVersion with Git (attempt $attempt/3)..." -ForegroundColor Cyan
+        Write-Host "Fetching official Lyrebird tag $LyrebirdVersion and validating commit pin (attempt $attempt/3)..." -ForegroundColor Cyan
         & git -c http.version=HTTP/1.1 -c http.maxRequests=2 clone --depth 1 --single-branch --branch $LyrebirdVersion $LyrebirdRepo $cloneTemp
         if ($LASTEXITCODE -eq 0) {
             $candidateTag = (& git -C $cloneTemp describe --tags --exact-match 2>$null | Out-String).Trim()
@@ -141,7 +141,7 @@ if (-not $sourceReady) {
         $curl = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
             for ($attempt = 1; $attempt -le 3 -and -not $archiveReady; $attempt++) {
                 if (Test-Path $archivePath) { Remove-Item -Force $archivePath }
-                Write-Host "Downloading official Lyrebird tag archive (attempt $attempt/3)..." -ForegroundColor Cyan
+                Write-Host "Downloading official immutable Lyrebird commit archive (attempt $attempt/3)..." -ForegroundColor Cyan
                 if ($curl) {
                     $curlPath = $curl.Source
                     & $curlPath '--fail' '--location' '--show-error' '--retry' '4' '--retry-delay' '3' '--connect-timeout' '30' '--max-time' '900' '--output' $archivePath $LyrebirdArchiveUrl
