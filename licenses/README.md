@@ -1,6 +1,6 @@
 # Third-party license bundle status
 
-**Binary redistribution status: BLOCKED pending generated inventory and human review.**
+**Binary redistribution status: release-specific.** A signed binary may be distributed only when `RELEASE_APPROVED.md` binds the exact generated SBOM, review decisions and license inventories, and the release verifier passes.
 
 ## Existing source pins
 
