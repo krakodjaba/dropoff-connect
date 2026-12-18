@@ -107,6 +107,10 @@ foreach ($generatedLicenseDir in @(
 # Use a clean, per-run Cargo home so stale tools/cache entries on the persistent
 # self-hosted runner cannot silently satisfy the pinned generator/source inputs.
 $oldCargoHome = $env:CARGO_HOME
+$oldRustupHome = $env:RUSTUP_HOME
+if ([string]::IsNullOrWhiteSpace($env:RUSTUP_HOME)) {
+    $env:RUSTUP_HOME = Join-Path $env:USERPROFILE '.rustup'
+}
 $env:CARGO_HOME = $cargoHome
 try {
     $cargoCycloneDx = Join-Path $cargoHome 'bin\cargo-cyclonedx.exe'
@@ -365,6 +369,7 @@ $artiLicenseInventorySha256 = Get-CanonicalTextSha256 $artiLicenseInventoryPath
 $artiCargoMetadataCanonical = Get-CanonicalTextSha256 $artiMetadataPath
 } finally {
     $env:CARGO_HOME = $oldCargoHome
+    $env:RUSTUP_HOME = $oldRustupHome
 }
 
 
