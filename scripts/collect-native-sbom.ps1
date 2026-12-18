@@ -4,7 +4,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Set-StrictMode -Version Latest
 
 $root = Split-Path -Parent $PSScriptRoot
 $artiVersion = '2.9.0'
@@ -379,6 +378,13 @@ $licenseReview = [ordered]@{
 }
 $reviewPath = Join-Path $OutputDirectory 'native-license-review.json'
 $licenseReview | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $reviewPath -Encoding UTF8
+
+# Stage exact upstream license texts at the paths enforced by the release verifier.
+$repoArtiLicenseDir = Join-Path $root 'licenses\arti-2.9.0'
+$repoLyrebirdLicenseDir = Join-Path $root "licenses\lyrebird-$lyrebirdVersion"
+New-Item -ItemType Directory -Force -Path $repoArtiLicenseDir, $repoLyrebirdLicenseDir | Out-Null
+Copy-Item -LiteralPath (Join-Path $artiLicenseDir '*') -Destination $repoArtiLicenseDir -Force
+Copy-Item -LiteralPath (Join-Path $lyrebirdLicenseDir '*') -Destination $repoLyrebirdLicenseDir -Recurse -Force
 
 @(
     "Arti version: $artiVersion"
