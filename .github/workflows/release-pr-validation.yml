@@ -82,7 +82,7 @@ jobs:
       - name: Generate Gradle SBOM and runtime license inventory
         shell: bash
         run: |
-          ./gradlew --no-daemon --stacktrace :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts
+          ./gradlew --no-daemon --stacktrace :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory
 
       - name: Verify generated Gradle license inventory
         shell: pwsh
