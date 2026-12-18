@@ -71,9 +71,9 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\gradlew.bat :app:cyclonedxDirectBom --console=plain
+          & .\gradlew.bat :app:cyclonedxBom --console=plain
           if ($LASTEXITCODE -ne 0) { throw 'CycloneDX Gradle SBOM generation failed.' }
-          $bom = '.\app\build\reports\cyclonedx-direct\bom.json'
+          $bom = '.\app\build\reports\cyclonedx\bom.json'
           if (-not (Test-Path $bom)) { throw "Gradle SBOM was not generated: $bom" }
 
       - name: Enforce binary redistribution license gate
@@ -143,7 +143,7 @@ jobs:
           Copy-Item $apk $releaseApk
           $releaseApkHash = (Get-FileHash -LiteralPath $releaseApk -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-connect-release.apk"
-          Copy-Item '.\app\build\reports\cyclonedx-direct\bom.json' (Join-Path $out 'gradle-runtime.cdx.json')
+          Copy-Item '.\app\build\reports\cyclonedx\bom.json' (Join-Path $out 'gradle-runtime.cdx.json')
           Copy-Item '.\licenses\SBOM\native-transitive.cdx.json' (Join-Path $out 'native-transitive.cdx.json')
           Copy-Item '.\docs\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
           Copy-Item '.\LICENSE' (Join-Path $out 'DROP-OFF-LICENSE-Apache-2.0.txt')
