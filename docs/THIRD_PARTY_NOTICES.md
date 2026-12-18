@@ -2,11 +2,11 @@
 
 Дата проверки: 18 декабря 2026 года. Реестр составлен по зафиксированным версиям в исходниках DROP//OFF Mobile, build-скриптам и метаданным upstream-проектов.
 
-**Binary redistribution status: BLOCKED**
+**Binary redistribution status: BLOCKED pending native inventory generation and human license review**
 
-> **Границы проверки.** Ниже перечислены обнаруженные прямые runtime-компоненты, важные вложенные проекты, основные прямые Android-зависимости и build/test инструменты. Это не полный SBOM и не юридическое заключение. Транзитивные Go-модули Lyrebird, Rust crates Arti, зависимости внутри libXray AAR и полный runtime dependency graph Android ещё не выгружены машинно. До публичного бинарного релиза реестр нужно дополнить результатами SBOM и проверкой содержимого APK/AAR.
+> **Границы проверки.** Ниже перечислены обнаруженные прямые runtime-компоненты, важные вложенные проекты, основные прямые Android-зависимости и build/test инструменты. Это не полный SBOM и не юридическое заключение. Транзитивные Go-модули Lyrebird, Rust crates Arti, зависимости внутри libXray AAR и полный runtime dependency graph Android ещё не выгружены машинно. До первого подписанного тестового prerelease реестр нужно дополнить результатами native SBOM и human license review. Device acceptance/packet capture для этого prerelease отложены; они останутся обязательными перед стабильным публичным выпуском.
 
-Ветка `release/public-readiness` добавляет CycloneDX Gradle plugin 3.6.1, aggregate Gradle dependency SBOM, direct native component inventory, license gate и tag release workflow. `licenses/SBOM/native-direct-components.cdx.json` покрывает только четыре прямых native компонента и не является полным SBOM. Release gate требует отдельный транзитивный native SBOM и подтверждённый license review.
+Ветка `release/native-sbom-license-pipeline` добавляет отдельный trusted workflow для генерации native/transitive CycloneDX: Arti через cargo-cyclonedx с точным Android target/features, Lyrebird через cyclonedx-gomod с Android/arm64 build constraints и embedded Go build metadata из libXray AAR. `licenses/SBOM/native-direct-components.cdx.json` остаётся только ручным direct inventory и не является полным SBOM. Генератор формирует review queue со статусом `pending-human-review`; он не утверждает лицензии и не создаёт release approval.
 
 ## 1. Встроенные runtime-компоненты
 
@@ -80,7 +80,7 @@ Apache-2.0 **не означает**, что можно удалить чужи�
 
 Если владелец хочет, чтобы изменения собственных файлов проекта обязательно оставались открытыми при распространении, альтернативой будет MPL-2.0 для собственных файлов. Это более взаимная модель, но она не требуется лицензиями текущих сторонних компонентов и не является моей основной рекомендацией.
 
-## 5. Обязательные действия до публичного APK
+## 5. Обязательные действия до подписанного тестового APK
 
 **Текущий статус: BLOCKED.** Ветка содержит только первичную direct inventory и tooling для SBOM. Полный native dependency graph и upstream license texts ещё не собраны. Особенно важно проверить optional LGPL-3.0-only crates Arti (`equix`/`hashx`) на фактическое присутствие в собранном runtime.
 
