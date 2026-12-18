@@ -474,7 +474,7 @@ val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeInte
             ?: error("Gradle runtime license inventory is not a JSON array.")
         val expectedArtifacts = rawInventory.associate { rawEntry ->
             val entry = rawEntry as? Map<*, *> ?: error("Invalid Gradle runtime inventory entry.")
-            val key = listOf("group", "name", "version", "classifier")
+            val key = listOf("group", "name", "version", "classifier", "artifactFileName")
                 .joinToString("|") { field -> entry[field]?.toString() ?: "" }
             val hash = entry["artifactSha256"]?.toString()
                 ?: error("Gradle runtime inventory entry has no artifact SHA-256: $key")
@@ -489,7 +489,7 @@ val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeInte
             val moduleId = artifact.moduleVersion.id
             val group = moduleId.group.ifBlank { "local" }
             val classifier = artifact.classifier ?: "default"
-            val key = listOf(group, artifact.name, moduleId.version, classifier).joinToString("|")
+            val key = listOf(group, artifact.name, moduleId.version, classifier, artifact.file.name).joinToString("|")
             key to fileSha256(artifact.file)
         }
         check(actualArtifactHashes.size == actualArtifacts.size && actualArtifactHashes.keys == expectedArtifacts.keys) {
