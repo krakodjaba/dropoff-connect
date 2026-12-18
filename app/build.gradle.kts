@@ -406,7 +406,7 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                         val nestedPath = "$prefix/$nestedName"
                         when {
                             isLicenseText(nestedName) -> copyLicenseText(nestedPath, nestedZip.readBytes())
-                            depth < 2 && (nestedName.endsWith(".jar", ignoreCase = true) || nestedName.endsWith(".zip", ignoreCase = true)) ->
+                            depth < 2 && (nestedName.endsWith(".jar", ignoreCase = true) || nestedName.endsWith(".zip", ignoreCase = true) || nestedName.endsWith(".aar", ignoreCase = true)) ->
                                 scanNestedArchive(java.io.ByteArrayInputStream(nestedZip.readBytes()), nestedPath, depth + 1)
                         }
                         nestedZip.closeEntry()
