@@ -67,6 +67,8 @@ jobs:
             licenses/SBOM/arti-native.cdx.json
             licenses/SBOM/lyrebird-native.cdx.json
             licenses/SBOM/libxray-*.cdx.json
+            licenses/SBOM/libxray-nonshipped-native-abis.txt
+            licenses/SBOM/lyrebird-module-license-inventory.json
             licenses/SBOM/NATIVE-SBOM-MANIFEST.txt
             licenses/SBOM/upstream-licenses/**
             licenses/arti-2.9.0/**
