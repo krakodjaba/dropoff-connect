@@ -23,11 +23,11 @@
 - [ ] IPv4/IPv6, DNS, Wi-Fi/cellular handover и fail-closed fault injection.
 - [ ] Проверка Arti/Lyrebird child process cleanup после аварийного сброса.
 - [x] Первичная инвентаризация прямых зависимостей и upstream-лицензий; см. docs/THIRD_PARTY_NOTICES.md.
-- [x] Добавлен CycloneDX Gradle plugin 3.6.1 и задача генерации aggregate app dependency SBOM (direct + transitive).
+- [x] CycloneDX Gradle plugin 3.6.1 настроен на точный `releaseRuntimeClasspath`; aggregate SBOM включает resolved runtime graph, а unresolved dependencies блокируют генерацию.
 - [x] Добавлен direct native component inventory (не полный SBOM).
-- [ ] Полный SPDX/CycloneDX SBOM, транзитивный Rust/Go license inventory и проверка состава AAR/APK.
+- [x] Реализован native/transitive CycloneDX collector для Arti, Lyrebird и libXray AAR; PR validation запускает его на ephemeral Windows runner. Официальный inventory с `main` и human review остаются release blockers.
 - [x] Добавлен экран приложения «Открытые лицензии»; Gradle вкладывает известные license assets в APK, Release integrity task проверяет их наличие.
-- [ ] Дополнить assets полными upstream Arti/Lyrebird/transitive LICENSE/NOTICE текстами и сформировать полный distribution bundle.
+- [x] Реализовано извлечение Arti/Lyrebird/Go module/libXray и Gradle runtime LICENSE/NOTICE/COPYING текстов, SHA-256 inventory, APK asset verification и notices-bundle preparation. Успешный CI run и официальный main artifact ещё должны быть подтверждены.
 - [ ] Опубликовать исходный код Xray-core соответствующей версии/commit вместе с MPL-2.0 notices и инструкцией получения для пользователей бинарного приложения.
 - [ ] Проверка redaction логов и отсутствие секретов в artifacts.
 - [ ] Privacy notice: какие данные остаются локально, какие передаются провайдеру.
@@ -42,7 +42,7 @@
 - [ ] Проверка подписи, versionCode, SHA-256 и соответствия source commit.
 - [ ] Workflow публикует только Release APK, не Debug APK.
 - [x] Добавлен fail-closed license gate для tag workflow.
-- [ ] Сформировать native transitive SBOM, upstream Arti/Lyrebird license texts, заполнить license review и human approval; gate пока намеренно блокирует публикацию.
+- [x] Native SBOM и upstream license collector реализованы; release gate сверяет review queue, SBOM/inventory digests, license texts и source pins. [ ] Выполнить успешную PR validation и официальный main run; [ ] провести human review; [ ] создать digest-bound `licenses/RELEASE_APPROVED.md`. Gate намеренно блокирует публикацию до этих действий.
 - [ ] Changelog, release notes, source archive и checksums.
 - [ ] Проверка установки/обновления поверх предыдущей версии без потери профилей.
 - [ ] Проверка удаления и миграции данных.
