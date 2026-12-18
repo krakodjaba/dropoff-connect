@@ -105,7 +105,7 @@ $firstPartyLicenseText = Get-Content -LiteralPath $firstPartyLicense -Raw
 if ($firstPartyLicenseText -notmatch 'Apache License' -or $firstPartyLicenseText -notmatch 'Version 2\.0') {
     throw 'First-party LICENSE is not Apache-2.0.'
 }
-$gradleBom = Require-File 'app\build\reports\cyclonedx\bom.json'
+$gradleBom = Require-File 'licenses\SBOM\gradle-runtime.cdx.json'
 $nativeBom = Require-File 'licenses\SBOM\native-transitive.cdx.json'
 $licenseReview = Require-File 'licenses\SBOM\native-license-review.json'
 $approval = Require-File 'licenses\RELEASE_APPROVED.md'
