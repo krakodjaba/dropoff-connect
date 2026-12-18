@@ -61,6 +61,27 @@ function Get-CanonicalTextSha256([string]$Path) {
     }
 }
 
+function Test-UnresolvedLicenseEntries($Entries) {
+    foreach ($entry in @($Entries)) {
+        $licenseId = ''
+        $licenseName = ''
+        if ($entry.PSObject.Properties['license'] -and $entry.license) {
+            $licenseId = [string]$entry.license.id
+            $licenseName = [string]$entry.license.name
+        } else {
+            $licenseId = [string]$entry.id
+            $licenseName = [string]$entry.name
+        }
+        $expression = [string]$entry.expression
+        foreach ($candidate in @($licenseId, $licenseName, $expression)) {
+            if ($candidate -match '(?i)(^|[\s()])(?:NOASSERTION|NONE|UNLICENSED|UNKNOWN|UNSPECIFIED)(?=$|[\s()])') {
+                return $true
+            }
+        }
+    }
+    return $false
+}
+
 function Copy-LicenseFiles([string]$SourceDirectory, [string]$DestinationDirectory, [switch]$Recurse) {
     New-Item -ItemType Directory -Force -Path $DestinationDirectory | Out-Null
     $items = if ($Recurse) {
@@ -928,6 +949,7 @@ foreach ($component in $nativeBom.components) {
         if ($evidenceLicenseProperty) { $evidenceLicenses = @($evidenceLicenseProperty.Value) }
     }
     $isArtifactFile = ([string]$component.type -eq 'file')
+    $hasUnresolvedLicense = Test-UnresolvedLicenseEntries (@($declaredLicenses) + @($evidenceLicenses))
     $reviewItems += [pscustomobject]@{
         bomRef = [string]$component.'bom-ref'
         name = [string]$component.name
@@ -939,6 +961,8 @@ foreach ($component in $nativeBom.components) {
             'Binary artifact hash only; licensing obligations are reviewed through its source/dependency components.'
         } elseif ($declaredLicenses.Count -eq 0 -and $evidenceLicenses.Count -eq 0) {
             'No declared SPDX license or detected license evidence; manual source review required.'
+        } elseif ($hasUnresolvedLicense) {
+            'License metadata contains NOASSERTION/NONE/UNKNOWN/UNLICENSED or an equivalent unresolved marker.'
         } elseif ($evidenceLicenses.Count -gt 0 -and $declaredLicenses.Count -eq 0) {
             'Detected license evidence must be verified against exact upstream source before assertion.'
         } else {
@@ -947,7 +971,10 @@ foreach ($component in $nativeBom.components) {
     }
 }
 $unknownLicenseCount = @($reviewItems | Where-Object {
-    $_.reviewStatus -ne 'not-applicable' -and $_.declaredLicenses.Count -eq 0 -and $_.detectedLicenseEvidence.Count -eq 0
+    $_.reviewStatus -ne 'not-applicable' -and (
+        ($_.declaredLicenses.Count -eq 0 -and $_.detectedLicenseEvidence.Count -eq 0) -or
+        (Test-UnresolvedLicenseEntries (@($_.declaredLicenses) + @($_.detectedLicenseEvidence)))
+    )
 }).Count
 $licenseReview = [ordered]@{
     schemaVersion = 1
