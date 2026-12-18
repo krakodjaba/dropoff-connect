@@ -207,8 +207,21 @@ jobs:
           if ($review.status -ne 'pending-human-review' -or [int]$review.componentCount -ne @($bom.components).Count) {
             throw 'Native license review queue is not bound to the generated SBOM component set.'
           }
-          if ([string]$review.nativeSbomSha256 -notmatch '^[0-9a-f]{64}$') {
-            throw 'Native license review queue has no canonical SBOM SHA-256.'
+          $nativeText = (Get-Content -LiteralPath 'licenses\SBOM\native-transitive.cdx.json' -Raw).TrimStart([char]0xFEFF)
+          $canonicalNativeText = $nativeText.Replace("`r`n", "`n").Replace("`r", "`n")
+          $nativeBytes = [Text.Encoding]::UTF8.GetBytes($canonicalNativeText)
+          $sha = [Security.Cryptography.SHA256]::Create()
+          try { $nativeHash = ([BitConverter]::ToString($sha.ComputeHash($nativeBytes))).Replace('-', '').ToLowerInvariant() }
+          finally { $sha.Dispose() }
+          if ([string]$review.nativeSbomSha256 -ne $nativeHash) {
+            throw 'Native license review queue is not bound to the exact generated SBOM digest.'
+          }
+          $componentRefs = @($bom.components | ForEach-Object { [string]$_.'bom-ref' } | Sort-Object)
+          $reviewRefs = @($review.reviewItems | ForEach-Object { [string]$_.bomRef } | Sort-Object)
+          if ($componentRefs.Count -ne $reviewRefs.Count -or
+              [string]::Join('|', $componentRefs) -ne [string]::Join('|', $reviewRefs) -or
+              @($componentRefs | Select-Object -Unique).Count -ne $componentRefs.Count) {
+            throw 'Native license review queue does not map one-to-one to SBOM components.'
           }
 
       - name: Upload native SBOM and license evidence
