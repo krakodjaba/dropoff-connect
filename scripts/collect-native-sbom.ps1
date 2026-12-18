@@ -943,6 +943,8 @@ $nativeBom = [ordered]@{
             @{ name = 'dropoff:arti-cargo-lock-sha256'; value = $artiLockSha256 },
             @{ name = 'dropoff:arti-cargo-metadata-sha256'; value = $artiCargoMetadataCanonical },
             @{ name = 'dropoff:arti-license-inventory-sha256'; value = $artiLicenseInventorySha256 },
+            @{ name = 'dropoff:go-version'; value = $goVersionOutput },
+            @{ name = 'dropoff:go-toolchain-sha256'; value = $goZipHash },
             @{ name = 'dropoff:lyrebird-version'; value = $lyrebirdVersion },
             @{ name = 'dropoff:lyrebird-expected-commit'; value = $lyrebirdExpectedCommit },
             @{ name = 'dropoff:lyrebird-license-inventory-sha256'; value = $lyrebirdLicenseInventorySha256 },
@@ -1027,6 +1029,8 @@ Copy-LicenseFiles -SourceDirectory $lyrebirdRoot -DestinationDirectory $repoLyre
     "Arti Cargo metadata SHA-256: $artiCargoMetadataCanonical"
     "Arti license inventory SHA-256: $artiLicenseInventorySha256"
     "Arti resolved crate count: $($artiLicenseInventory.Count)"
+    "Go toolchain: $goVersionOutput"
+    "Go toolchain archive SHA-256: $goZipHash"
     "Lyrebird version: $lyrebirdVersion"
     "Lyrebird license inventory SHA-256: $lyrebirdLicenseInventorySha256"
     "Lyrebird source commit: $lyrebirdCommit"
