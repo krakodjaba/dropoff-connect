@@ -176,9 +176,19 @@ if (@($gradleLicenseInventory).Count -lt 1) {
 }
 $gradleInventoryHash = Get-CanonicalTextSha256 $gradleLicenseInventoryFile
 $gradleArtifactsWithoutEmbeddedLicenseFiles = @($gradleLicenseInventory | Where-Object { [int]$_.licenseFileCount -eq 0 }).Count
+$gradleBomPurls = @($gradle.components | ForEach-Object {
+    $purlProperty = $_.PSObject.Properties['purl']
+    if ($purlProperty -and $purlProperty.Value) { ([string]$purlProperty.Value -split '\?')[0] }
+})
 foreach ($artifact in $gradleLicenseInventory) {
     if ([string]$artifact.artifactSha256 -notmatch '^[0-9a-f]{64}$') {
         throw "Gradle runtime inventory has an invalid artifact SHA-256: $($artifact.name)"
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$artifact.purl)) {
+        $normalizedPurl = ([string]$artifact.purl -split '\?')[0]
+        if ($gradleBomPurls -notcontains $normalizedPurl) {
+            throw "Gradle runtime artifact is absent from the resolved CycloneDX BOM: $normalizedPurl"
+        }
     }
 }
 if (@($artiInventory).Count -lt 1 -or @($lyrebirdInventory).Count -lt 1) {
