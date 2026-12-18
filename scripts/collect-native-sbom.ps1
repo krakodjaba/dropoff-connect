@@ -179,8 +179,10 @@ if ($artiDocument.bomFormat -ne 'CycloneDX' -or
     $artiDocument.specVersion -ne '1.5' -or
     @($artiDocument.components).Count -lt 1 -or
     -not $artiDocument.metadata -or
-    -not $artiDocument.metadata.component) {
-    throw 'Arti CycloneDX output is invalid or does not match cargo-cyclonedx 0.5.10 output contract.'
+    -not $artiDocument.metadata.component -or
+    [string]$artiDocument.metadata.component.name -ne 'arti' -or
+    [string]$artiDocument.metadata.component.version -ne $artiVersion) {
+    throw 'Arti CycloneDX output is invalid or does not identify the pinned arti 2.9.0 package.'
 }
 
 # Export the exact feature- and target-resolved Cargo package graph used by Arti.
@@ -311,8 +313,12 @@ foreach ($packageId in $artiResolvedPackageIds) {
     }
     $licenseFiles = @(Get-ChildItem -LiteralPath $packageDir -File -Recurse |
         Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$' })
-    if (-not [string]::IsNullOrWhiteSpace([string]$package.license_file)) {
-        $declaredLicenseFile = Join-Path $packageDir ([string]$package.license_file)
+    $licenseFileRelative = [string]$package.license_file
+    if (-not [string]::IsNullOrWhiteSpace($licenseFileRelative)) {
+        if ([IO.Path]::IsPathRooted($licenseFileRelative) -or $licenseFileRelative -match '(^|[\\/])\.\.([\\/]|$)') {
+            throw "Arti package declares an unsafe license_file path: $($package.name)@$($package.version)"
+        }
+        $declaredLicenseFile = Join-Path $packageDir $licenseFileRelative
         if ((Test-Path $declaredLicenseFile -PathType Leaf) -and
             -not ($licenseFiles | Where-Object { $_.FullName -eq (Get-Item $declaredLicenseFile).FullName })) {
             $licenseFiles += Get-Item -LiteralPath $declaredLicenseFile
@@ -339,9 +345,9 @@ foreach ($packageId in $artiResolvedPackageIds) {
     $artiLicenseInventory += [pscustomobject]@{
         package = [string]$package.name
         version = [string]$package.version
-        packageId = $packageId
+        packageId = $artiPackageIdMap[$packageId]
         declaredLicense = [string]$package.license
-        declaredLicenseFile = [string]$package.license_file
+        declaredLicenseFile = $licenseFileRelative
         bundlePath = if ($licenseFiles.Count -gt 0) { "upstream-licenses/arti-dependencies/$packageLicenseRelativeDir" } else { '' }
         licenseFileCount = $licenseFiles.Count
         status = if ($licenseFiles.Count -gt 0) { 'license-files-captured' } else { 'no-license-file-found' }
