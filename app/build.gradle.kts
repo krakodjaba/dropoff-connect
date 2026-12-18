@@ -321,7 +321,7 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
             .resolvedConfiguration.resolvedArtifacts
             .sortedBy { artifact ->
                 val id = artifact.moduleVersion.id
-                "${id.group}:${artifact.name}:${id.version}:${artifact.classifier ?: "default"}"
+                "${id.group}:${artifact.name}:${id.version}:${artifact.classifier ?: "default"}:${artifact.file.name}"
             }
         check(runtimeArtifacts.isNotEmpty()) { "Release runtime classpath resolved no artifacts." }
 
@@ -389,6 +389,7 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                 }
             }
 
+            files.sortBy { it["path"] }
             val purl = if (group != "local" && version != "unspecified") {
                 "pkg:maven/${group}/${name}@${version}"
             } else {
