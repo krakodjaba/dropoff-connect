@@ -37,3 +37,25 @@ The generated `SBOM/native-license-review.json` deliberately starts with `status
 Device acceptance and packet-capture testing are deferred for the first signed early-testing prerelease. This does not waive native SBOM or license compliance. No signed prerelease is authorized until the inventory, license texts/notices and human review are complete.
 
 See `docs/THIRD_PARTY_NOTICES.md` and `docs/PRODUCTION_RELEASE.md`.
+
+
+## Required human approval format
+
+After inspecting the generated native SBOM, the exact upstream license texts, Go module license inventory, embedded native payloads and Gradle runtime SBOM, the reviewer must update both:
+
+- `licenses/SBOM/native-license-review.json`: set `status` to `approved`, explicitly set `unapprovedLicenseCount` to numeric `0`, and mark each non-file component `approved`. Keep file-only runtime artifacts as `not-applicable` only when their `dropoff:license-scope` property explains where their licensing obligations are represented.
+- `licenses/RELEASE_APPROVED.md`: record the exact digests being approved. The release gate rejects approvals that are not bound to the current SBOM contents.
+
+Minimum approval document fields:
+
+```text
+Decision: APPROVED
+Reviewer: <real reviewer identity>
+Unknown license count: 0
+Unapproved license count: 0
+Native SBOM SHA-256: <64 lowercase hex characters>
+Gradle SBOM SHA-256: <64 lowercase hex characters>
+Xray-core exact MPL source attached to release: yes
+```
+
+Do not create this approval document before the inventory has been generated and independently reviewed. A changed SBOM requires a new review and approval.
