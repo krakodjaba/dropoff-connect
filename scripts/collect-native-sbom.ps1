@@ -351,11 +351,15 @@ if ($aarNativeFiles.Count -eq 0) {
 $nonTargetAarFiles = @($allAarNativeFiles | Where-Object {
     $_.FullName.Substring($aarExtract.Length).Replace('\','/') -notmatch '(^|/)arm64-v8a/'
 })
+$nonTargetAbiReport = Join-Path $OutputDirectory 'libxray-nonshipped-native-abis.txt'
 if ($nonTargetAarFiles.Count -gt 0) {
     @($nonTargetAarFiles | ForEach-Object {
         $relative = $_.FullName.Substring($aarExtract.Length).TrimStart('\').Replace('\','/')
         "$relative sha256=$(Get-Sha256 $_.FullName)"
-    }) | Set-Content -LiteralPath (Join-Path $OutputDirectory 'libxray-nonshipped-native-abis.txt') -Encoding UTF8
+    }) | Set-Content -LiteralPath $nonTargetAbiReport -Encoding UTF8
+} else {
+    'No non-target ABI native objects found in the pinned AAR.' |
+        Set-Content -LiteralPath $nonTargetAbiReport -Encoding UTF8
 }
 
 $aarBomComponents = @()
