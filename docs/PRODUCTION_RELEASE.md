@@ -47,7 +47,7 @@ Recommended controls:
 - Deployment branches and tags: allow only tags matching `v*`.
 - Keep production signing secrets out of ordinary repository workflows; the release job is the only job that references them.
 
-If the signing values are stored as repository Actions secrets instead of environment secrets, the `production` environment still provides its approval gate. Do not create duplicate values with the same names at both scopes.
+Store all five values as **environment secrets** under `production`, not repository-wide Actions secrets. This limits their availability to jobs that explicitly target the protected production environment.
 
 ### 3. Verify the runner
 
@@ -89,7 +89,7 @@ Override parameters if the existing key uses another path or alias:
 .\scripts\upload-release-signing-secrets.ps1 -KeystorePath "C:\secure\production.p12" -KeyAlias "existing-alias"
 ```
 
-The script prompts for both passwords as secure input, validates the alias, computes the DER certificate SHA-256 fingerprint and uploads the five secrets using GitHub CLI. Never paste passwords, base64 keystore content, or private-key material into chat or source control. Keep at least two encrypted offline backups of the keystore and its passwords.
+The script prompts for both passwords as secure input, validates the alias, computes the DER certificate SHA-256 fingerprint and uploads the five secrets directly into the `production` environment using GitHub CLI. Never paste passwords, base64 keystore content, or private-key material into chat or source control. Keep at least two encrypted offline backups of the keystore and its passwords.
 
 Do not run `setup-release-signing.ps1` if the production key already exists: that script is a key-generation bootstrap, not an importer.
 
