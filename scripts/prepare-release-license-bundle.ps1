@@ -49,7 +49,7 @@ Set-Content -LiteralPath "$destination.sha256" -Encoding ascii -NoNewline -Value
 $bundleRoot = Join-Path $tempRoot 'notices'
 New-Item -ItemType Directory -Force -Path $bundleRoot | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $bundleRoot 'DROP-OFF-LICENSE-Apache-2.0.txt')
-Copy-Item -LiteralPath (Join-Path (Join-Path $root 'docs') 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $bundleRoot 'THIRD_PARTY_NOTICES.md')
+Copy-Item -LiteralPath (Join-Path (Join-Path $root 'licenses') 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $bundleRoot 'THIRD_PARTY_NOTICES.md')
 Copy-Item -LiteralPath (Join-Path $root 'licenses') -Destination (Join-Path $bundleRoot 'licenses') -Recurse
 Copy-Item -LiteralPath (Join-Path (Join-Path (Join-Path $root 'licenses') 'SBOM') 'gradle-runtime.cdx.json') -Destination (Join-Path $bundleRoot 'gradle-runtime.cdx.json')
 Copy-Item -LiteralPath (Join-Path (Join-Path (Join-Path $root 'licenses') 'SBOM') 'native-transitive.cdx.json') -Destination (Join-Path $bundleRoot 'native-transitive.cdx.json')
