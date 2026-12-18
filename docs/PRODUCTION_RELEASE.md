@@ -18,7 +18,7 @@ The workflow requires all of the following:
 8. Unit tests, Release packaging, native binary integrity, APK signature and certificate fingerprint checks pass.
 9. Release assets upload successfully to a draft GitHub Release. Only then is the Release published.
 
-The workflow does not run for pull requests and the Debug CI workflow does not run on version tags.
+The production workflow does not run for pull requests. The Debug CI workflow runs on pushes to `main` and manual dispatches on `main`; it intentionally has no pull-request trigger because the configured Windows runner is persistent. It also does not run on version tags.
 
 ## One-time GitHub configuration
 
@@ -31,10 +31,11 @@ Configure:
 - Name: `Protect production version tags`
 - Enforcement status: **Active**
 - Target tags: include pattern `v*`
-- Rules: **Restrict creations**, **Restrict updates**, **Restrict deletions**
-- Bypass list: only the release maintainers who are explicitly allowed to create production tags.
+- Rules: **Restrict updates** and **Restrict deletions**. Keep non-fast-forward protection enabled if available.
+- Do **not** enable **Restrict creations** while the bypass list is empty: GitHub then permits only bypass actors to create matching tags, so nobody can create a production tag.
+- If creation must be restricted to a dedicated release identity, configure that identity as a bypass actor and protect its credentials. Remember that a bypass actor can bypass the ruleset's other rules too.
 
-The workflow independently checks `github.ref_protected` and fails if the tag is not protected. Do not rely on naming conventions alone.
+The current repository ruleset has an empty bypass list and includes **Restrict creations**. This blocks every user from creating a new `v*` tag. Before the first release, remove only the **Restrict creations** rule; retain update/deletion restrictions. The release workflow independently checks `github.ref_protected`, the exact current `main` commit and Gradle version. Do not rely on naming conventions alone.
 
 ### 2. Configure the production environment
 
@@ -58,7 +59,7 @@ The release job uses `[self-hosted, Windows, X64]`. Confirm `TWS-Connect` is onl
 - Android SDK Build Tools including `apksigner`;
 - network access to GitHub and the configured Gradle/Maven repositories.
 
-Do not run untrusted pull-request code on this production runner. Keep its Windows account isolated from personal files and interactive sessions.
+The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. The Debug CI workflow intentionally does not execute pull-request code on this machine; changes are validated after merge by the main-branch push build. Do not add a PR trigger back to this workflow unless PR builds are moved to GitHub-hosted or ephemeral isolated runners. Keep the Windows service account isolated from personal files and interactive sessions.
 
 ## Production signing secrets
 

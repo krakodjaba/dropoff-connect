@@ -15,7 +15,7 @@ function Require-File([string]$RelativePath) {
     return $path
 }
 
-$gradleBom = Require-File 'app\build\reports\cyclonedx-direct\bom.json'
+$gradleBom = Require-File 'app\build\reports\cyclonedx\bom.json'
 $nativeBom = Require-File 'licenses\SBOM\native-transitive.cdx.json'
 $licenseReview = Require-File 'licenses\SBOM\native-license-review.json'
 $approval = Require-File 'licenses\RELEASE_APPROVED.md'

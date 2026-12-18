@@ -6,7 +6,7 @@
 
 > **Границы проверки.** Ниже перечислены обнаруженные прямые runtime-компоненты, важные вложенные проекты, основные прямые Android-зависимости и build/test инструменты. Это не полный SBOM и не юридическое заключение. Транзитивные Go-модули Lyrebird, Rust crates Arti, зависимости внутри libXray AAR и полный runtime dependency graph Android ещё не выгружены машинно. До публичного бинарного релиза реестр нужно дополнить результатами SBOM и проверкой содержимого APK/AAR.
 
-Ветка `release/public-readiness` добавляет CycloneDX Gradle plugin 3.6.1, direct native component inventory, license gate и tag release workflow. `licenses/SBOM/native-direct-components.cdx.json` покрывает только четыре прямых native компонента и не является полным SBOM. Release gate требует отдельный транзитивный native SBOM и подтверждённый license review.
+Ветка `release/public-readiness` добавляет CycloneDX Gradle plugin 3.6.1, aggregate Gradle dependency SBOM, direct native component inventory, license gate и tag release workflow. `licenses/SBOM/native-direct-components.cdx.json` покрывает только четыре прямых native компонента и не является полным SBOM. Release gate требует отдельный транзитивный native SBOM и подтверждённый license review.
 
 ## 1. Встроенные runtime-компоненты
 
@@ -87,7 +87,7 @@ Apache-2.0 **не означает**, что можно удалить чужи�
 Корневая лицензия Apache-2.0 уже добавлена. Это не означает, что binary redistribution readiness достигнута: полный транзитивный inventory, MPL source delivery и пользовательский экран/пакет third-party notices остаются обязательными до публичной раздачи APK.
 
 - [x] Зафиксировать upstream tag commits libXray v26.11.9 и Xray-core v26.11.9; при следующем обновлении сверить их с release build metadata.
-- [x] Добавлен CycloneDX Gradle plugin 3.6.1; tag workflow генерирует resolved Gradle SBOM.
+- [x] Добавлен CycloneDX Gradle plugin 3.6.1; tag workflow генерирует aggregate Gradle SBOM с прямыми и транзитивными зависимостями.
 - [x] Создан direct-component CycloneDX inventory для libXray/Xray-core/Arti/Lyrebird.
 - [ ] Сформировать полный native/transitive SPDX или CycloneDX SBOM для runtime APK и source build.
 - [ ] Выгрузить полный Gradle runtime/test dependency graph и license metadata.
