@@ -430,9 +430,9 @@ $nativeBom = [ordered]@{
         component = @{
             type = 'application'
             name = 'DROP//OFF Connect native runtime'
-            version = $libXrayVersion
-            'bom-ref' = 'pkg:generic/digital.dropoff.mobile-native-runtime@0.4.0'
-            purl = 'pkg:generic/digital.dropoff.mobile-native-runtime@0.4.0'
+            version = $appVersion
+            'bom-ref' = "pkg:generic/digital.dropoff.mobile-native-runtime@$appVersion"
+            purl = "pkg:generic/digital.dropoff.mobile-native-runtime@$appVersion"
         }
         properties = @(
             @{ name = 'dropoff:arti-version'; value = $artiVersion },
