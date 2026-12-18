@@ -39,6 +39,9 @@ try {
     & $keytool.Source -list -v -keystore $KeystorePath -storetype PKCS12 -alias $KeyAlias -storepass:env DROP_OFF_KEYSTORE_PASSWORD
     if ($LASTEXITCODE -ne 0) { throw "Unable to validate alias '$KeyAlias' in the existing keystore." }
 
+    $tempCsr = [IO.Path]::ChangeExtension($tempCert, '.csr')
+    & $keytool.Source -certreq -keystore $KeystorePath -storetype PKCS12 -alias $KeyAlias -file $tempCsr -storepass:env DROP_OFF_KEYSTORE_PASSWORD -keypass:env DROP_OFF_KEY_PASSWORD
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tempCsr)) { throw 'Private-key password validation failed; no secrets were uploaded.' }
     & $keytool.Source -exportcert -keystore $KeystorePath -storetype PKCS12 -alias $KeyAlias -file $tempCert -storepass:env DROP_OFF_KEYSTORE_PASSWORD
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tempCert)) { throw 'Unable to export the public signing certificate.' }
     $fingerprint = (Get-FileHash -LiteralPath $tempCert -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -60,6 +63,7 @@ finally {
     Remove-Item Env:DROP_OFF_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
     Remove-Item Env:DROP_OFF_KEY_PASSWORD -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $tempCert) { Remove-Item -LiteralPath $tempCert -Force }
+    if ($tempCsr -and (Test-Path -LiteralPath $tempCsr)) { Remove-Item -LiteralPath $tempCsr -Force }
     $storePassword = $null
     $keyPassword = $null
     $keystoreBase64 = $null
