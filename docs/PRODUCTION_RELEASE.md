@@ -18,7 +18,7 @@ The workflow requires all of the following:
 8. Unit tests, Release packaging, native binary integrity, APK signature and certificate fingerprint checks pass.
 9. Release assets upload successfully to a draft GitHub Release. Only then is the Release published.
 
-The workflow does not run for pull requests and the Debug CI workflow does not run on version tags.
+The production workflow does not run for pull requests. The Debug CI workflow runs on pushes to `main` and manual dispatches on `main`; it intentionally has no pull-request trigger because the configured Windows runner is persistent. It also does not run on version tags.
 
 ## One-time GitHub configuration
 
@@ -58,7 +58,7 @@ The release job uses `[self-hosted, Windows, X64]`. Confirm `TWS-Connect` is onl
 - Android SDK Build Tools including `apksigner`;
 - network access to GitHub and the configured Gradle/Maven repositories.
 
-Do not run untrusted pull-request code on this production runner. Keep its Windows account isolated from personal files and interactive sessions.
+The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. The Debug CI workflow intentionally does not execute pull-request code on this machine; changes are validated after merge by the main-branch push build. Do not add a PR trigger back to this workflow unless PR builds are moved to GitHub-hosted or ephemeral isolated runners. Keep the Windows service account isolated from personal files and interactive sessions.
 
 ## Production signing secrets
 
