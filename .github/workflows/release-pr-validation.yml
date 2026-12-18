@@ -87,6 +87,19 @@ jobs:
         run: |
           ./gradlew --no-daemon --stacktrace :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory
 
+      - name: Store Gradle SBOM at canonical release path
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'app/build/reports/cyclonedx/bom.json'
+          $destination = 'licenses/SBOM/gradle-runtime.cdx.json'
+          if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing generated Gradle SBOM: $source" }
+          $document = Get-Content -LiteralPath $source -Raw | ConvertFrom-Json
+          if ($document.bomFormat -ne 'CycloneDX' -or $document.specVersion -ne '1.6' -or @($document.components).Count -lt 1) {
+            throw 'Generated Gradle SBOM is malformed or empty.'
+          }
+          Copy-Item -LiteralPath $source -Destination $destination -Force
+
       - name: Verify generated Gradle license inventory
         shell: pwsh
         run: |
@@ -156,6 +169,7 @@ jobs:
         with:
           name: gradle-runtime-license-inventory-pr-${{ github.event.pull_request.number }}
           path: |
+            licenses/SBOM/gradle-runtime.cdx.json
             licenses/SBOM/gradle-runtime-license-inventory.json
             licenses/SBOM/upstream-licenses/gradle-dependencies/**
           if-no-files-found: error
