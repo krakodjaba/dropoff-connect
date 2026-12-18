@@ -549,7 +549,7 @@ try {
     Push-Location $lyrebirdRoot
     try {
         Invoke-Checked $goExe @('mod', 'download', 'all') 'Unable to resolve Lyrebird Go module graph'
-        $moduleRecords = @(& $goExe list -m -f '{{.Path}}|{{.Version}}|{{.Dir}}' all)
+        $moduleRecords = @(& $goExe list -m -f '{{.Path}}|{{.Version}}|{{.Dir}}|{{.Main}}' all)
         if ($LASTEXITCODE -ne 0) { throw 'Unable to enumerate Lyrebird module source directories.' }
 
         $dependencyLicenseRoot = Join-Path $OutputDirectory 'upstream-licenses\lyrebird-dependencies'
@@ -558,11 +558,12 @@ try {
         $moduleLicenseInventory = @()
         foreach ($moduleRecord in $moduleRecords) {
             if ([string]::IsNullOrWhiteSpace($moduleRecord)) { continue }
-            $parts = $moduleRecord -split '\|', 3
-            if ($parts.Count -ne 3) { throw "Unexpected Go module inventory record: $moduleRecord" }
+            $parts = $moduleRecord -split '\|', 4
+            if ($parts.Count -ne 4) { throw "Unexpected Go module inventory record: $moduleRecord" }
             $modulePath = $parts[0]
             $moduleVersion = $parts[1]
             $moduleDir = $parts[2]
+            $moduleIsMain = $parts[3] -eq 'true'
             if ([string]::IsNullOrWhiteSpace($moduleDir) -or -not (Test-Path $moduleDir -PathType Container)) {
                 throw "Go module source directory is unavailable: $modulePath@$moduleVersion"
             }
@@ -584,9 +585,13 @@ try {
                     }
                 }
             }
+            if ($moduleIsMain -and $licenseFiles.Count -eq 0) {
+                throw 'Lyrebird main module has no captured LICENSE/NOTICE resources.'
+            }
             $moduleLicenseInventory += [pscustomobject]@{
                 module = $modulePath
                 version = $moduleVersion
+                isMainModule = [bool]$moduleIsMain
                 bundlePath = if ($licenseFiles.Count -gt 0) { "upstream-licenses/lyrebird-dependencies/$moduleLicenseRelativeDir" } else { '' }
                 licenseFileCount = $licenseFiles.Count
                 status = if ($licenseFiles.Count -gt 0) { 'license-files-captured' } else { 'no-license-file-found' }
@@ -595,6 +600,9 @@ try {
         }
         $lyrebirdLicenseInventoryPath = Join-Path $OutputDirectory 'lyrebird-module-license-inventory.json'
 ConvertTo-Json -InputObject @($moduleLicenseInventory) -Depth 50 | Set-Content -LiteralPath $lyrebirdLicenseInventoryPath -Encoding UTF8
+if (@($moduleLicenseInventory | Where-Object { $_.isMainModule }).Count -ne 1) {
+    throw 'Lyrebird Go module inventory must contain exactly one main module.'
+}
 $lyrebirdLicenseInventorySha256 = Get-CanonicalTextSha256 $lyrebirdLicenseInventoryPath
 
         Invoke-Checked $cyclonedxGoMod @(
