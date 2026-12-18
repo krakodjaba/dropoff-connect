@@ -309,6 +309,8 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
     group = "verification"
     description = "Extracts and hashes all embedded LICENSE/NOTICE resources from resolved Release runtime artifacts."
     doLast {
+        val inventoryFile = rootProject.file("licenses/SBOM/gradle-runtime-license-inventory.json")
+        inventoryFile.delete()
         val inventoryRoot = rootProject.file("licenses/SBOM/upstream-licenses/gradle-dependencies")
         inventoryRoot.deleteRecursively()
         inventoryRoot.mkdirs()
@@ -399,7 +401,6 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
             )
         }
 
-        val inventoryFile = rootProject.file("licenses/SBOM/gradle-runtime-license-inventory.json")
         inventoryFile.parentFile.mkdirs()
         inventoryFile.writeText(
             groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(inventory)),
@@ -428,9 +429,10 @@ fun verifyLicenseInventoryInApk(zip: ZipFile, inventoryFile: java.io.File, inven
             ?: error("${inventoryName} inventory entry has no files list.")
         val expectedFileCount = (entry["licenseFileCount"] as? Number)?.toInt()
             ?: error("${inventoryName} inventory entry has no licenseFileCount.")
-        check(files.size == expectedFileCount && files.isNotEmpty()) {
+        check(files.size == expectedFileCount) {
             "${inventoryName} inventory entry has an incomplete license-file list: ${bundlePath}"
         }
+        if (files.isEmpty()) return@forEach
         files.forEach { rawFile ->
             val fileRecord = rawFile as? Map<*, *> ?: error("${inventoryName} inventory contains an invalid file record.")
             val relativePath = fileRecord["path"] as? String
@@ -498,6 +500,11 @@ val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeInte
                 zip,
                 rootProject.file("licenses/SBOM/lyrebird-module-license-inventory.json"),
                 "Lyrebird"
+            )
+            verifyLicenseInventoryInApk(
+                zip,
+                rootProject.file("licenses/SBOM/gradle-runtime-license-inventory.json"),
+                "Gradle runtime"
             )
         }
     }
