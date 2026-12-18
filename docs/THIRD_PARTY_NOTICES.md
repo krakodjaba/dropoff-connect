@@ -21,8 +21,6 @@
 
 **Lyrebird module license evidence:** pkg.go.dev reports both BSD-2-Clause and BSD-3-Clause terms in the module tree. Its license page attributes the BSD-2-Clause block to The Tor Project and the BSD-3-Clause block to The Go Authors. Preserve both notices from the pinned source commit and review the exact source files. See [pkg.go.dev module metadata](https://pkg.go.dev/gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird).
 
-| **Lyrebird** | 0.10.1; официальный GitLab tag; pinned commit `0332f937b7406783ce894a9e2d300333a82b4790`; Android ARM64 PIE в `liblyrebird.so` | Tor pluggable transports: obfs4, Snowflake, WebTunnel | BSD-2-Clause и BSD-3-Clause notices присутствуют в module tree | Сохранить оба copyright-блока: Tor Project (BSD-2-Clause) и Go Authors (BSD-3-Clause); inventory должен содержать main module и все resolved Go modules. |
-
 ### Важные детали Xray/libXray
 
 - В проект включён не только абстрактный API: в APK поставляется libXray AAR, содержащий runtime-код Xray.
