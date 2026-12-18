@@ -31,6 +31,7 @@ $storeSecure = Read-Host 'PKCS12 keystore password' -AsSecureString
 $keySecure = Read-Host 'Private key password' -AsSecureString
 $storePassword = Convert-SecureStringToPlainText $storeSecure
 $keyPassword = Convert-SecureStringToPlainText $keySecure
+$tempCsr = $null
 $tempCert = Join-Path ([IO.Path]::GetTempPath()) ("dropoff-release-cert-" + [guid]::NewGuid().ToString('N') + '.der')
 try {
     $env:DROP_OFF_KEYSTORE_PASSWORD = $storePassword
