@@ -135,6 +135,21 @@ jobs:
           if (@($nativeProperties | Where-Object { $_.name -eq 'dropoff:go-toolchain-sha256' -and [string]$_.value -eq 'f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff' }).Count -ne 1) {
             throw 'Native SBOM does not record the pinned Go toolchain archive digest.'
           }
+          $requiredNativeValues = @{
+            'dropoff:arti-version' = '2.9.0'
+            'dropoff:arti-target' = 'aarch64-linux-android'
+            'dropoff:arti-features' = 'tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite'
+            'dropoff:lyrebird-version' = '0.10.1'
+            'dropoff:lyrebird-expected-commit' = '0332f937b7406783ce894a9e2d300333a82b4790'
+            'dropoff:lyrebird-commit' = '0332f937b7406783ce894a9e2d300333a82b4790'
+            'dropoff:libxray-version' = 'v26.11.9'
+            'dropoff:libxray-aar-sha256' = '4ddb0608ffee6e642ab9cda056c37df0b420a6b1e2be7292de33a1a3f3ca7a9a'
+          }
+          foreach ($propertyName in $requiredNativeValues.Keys) {
+            if (@($nativeProperties | Where-Object { $_.name -eq $propertyName -and [string]$_.value -eq $requiredNativeValues[$propertyName] }).Count -ne 1) {
+              throw "Native SBOM provenance mismatch: $propertyName"
+            }
+          }
           function Test-InventoryRootCopy($entry, [string]$destinationRoot, [string]$label) {
             $sourceRoot = Join-Path (Join-Path (Join-Path $PWD 'licenses') 'SBOM') ([string]$entry.bundlePath -replace '/', '\')
             foreach ($file in @($entry.files)) {
