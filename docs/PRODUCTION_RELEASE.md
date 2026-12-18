@@ -74,7 +74,7 @@ To upload the **existing** production key (the script never generates or replace
 
 ```powershell
 gh auth login
-.scripts\upload-release-signing-secrets.ps1
+.\scripts\upload-release-signing-secrets.ps1
 ```
 
 Defaults:
@@ -86,7 +86,7 @@ Defaults:
 Override parameters if the existing key uses another path or alias:
 
 ```powershell
-.scripts\upload-release-signing-secrets.ps1 -KeystorePath "C:\secure\production.p12" -KeyAlias "existing-alias"
+.\scripts\upload-release-signing-secrets.ps1 -KeystorePath "C:\secure\production.p12" -KeyAlias "existing-alias"
 ```
 
 The script prompts for both passwords as secure input, validates the alias, computes the DER certificate SHA-256 fingerprint and uploads the five secrets using GitHub CLI. Never paste passwords, base64 keystore content, or private-key material into chat or source control. Keep at least two encrypted offline backups of the keystore and its passwords.
