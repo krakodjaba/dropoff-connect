@@ -158,9 +158,12 @@ try {
     $cargoCycloneDx = Join-Path $cargoHome 'bin\cargo-cyclonedx.exe'
     Invoke-Checked 'cargo' @('install', 'cargo-cyclonedx', '--version', $cargoCycloneDxVersion, '--locked', '--force') 'Unable to install pinned cargo-cyclonedx'
     if (-not (Test-Path $cargoCycloneDx)) { throw "cargo-cyclonedx $cargoCycloneDxVersion was not installed." }
-    $cargoCycloneDxVersionOutput = (& $cargoCycloneDx --version 2>&1 | Out-String).Trim()
-    if ($cargoCycloneDxVersionOutput -notmatch [regex]::Escape($cargoCycloneDxVersion)) {
-        throw "Unexpected cargo-cyclonedx version: $cargoCycloneDxVersionOutput"
+    # cargo-cyclonedx 0.5.10 does not implement a --version CLI flag.
+    # The exact generator version is enforced by the preceding cargo install
+    # --version argument and --locked dependency resolution.
+    $cargoInstallList = (Invoke-Checked 'cargo' @('install', '--list', '--root', $cargoHome) 'Unable to inspect installed Cargo tools') -join "`n"
+    if ($cargoInstallList -notmatch ('(?m)^cargo-cyclonedx v' + [regex]::Escape($cargoCycloneDxVersion) + ':')) {
+        throw "Installed cargo-cyclonedx does not match pinned version $cargoCycloneDxVersion. cargo install --list output: $cargoInstallList"
     }
 
 # Locate the exact crates.io source package. If it is not cached, resolve it with
