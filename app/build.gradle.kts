@@ -12,6 +12,7 @@ plugins {
 // Keep test/build-only configurations out and fail if any runtime dependency cannot resolve.
 tasks.cyclonedxDirectBom {
     includeConfigs = listOf("releaseRuntimeClasspath")
+    schemaVersion = "1.6"
     includeLicenseText = true
     failOnUnresolvedDependencies = true
 }
