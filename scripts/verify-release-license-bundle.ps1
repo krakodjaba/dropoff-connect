@@ -70,8 +70,21 @@ if ($nativeUnknown.Count -gt 0) {
 }
 
 $review = Get-Content -LiteralPath $licenseReview -Raw | ConvertFrom-Json
+$nativeBomHash = (Get-FileHash -LiteralPath $nativeBom -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($review.nativeSbomSha256 -ne $nativeBomHash) {
+    throw 'Native license review is bound to a different SBOM hash.'
+}
+if ([int]$review.componentCount -ne @($native.components).Count -or
+    @($review.reviewItems).Count -ne @($native.components).Count) {
+    throw 'Native license review component count does not match the SBOM.'
+}
 if ($review.status -ne 'approved' -or [int]$review.unknownLicenseCount -ne 0 -or [int]$review.unapprovedLicenseCount -ne 0) {
     throw 'Native dependency license review is not approved or still contains unknown/unapproved licenses.'
+}
+$pendingReviews = @($review.reviewItems | Where-Object { $_.reviewStatus -notin @('approved', 'not-applicable') })
+if ($pendingReviews.Count -gt 0) {
+    $pendingNames = $pendingReviews | ForEach-Object { $_.name }
+    throw "Native components still have pending license review: $($pendingNames -join ', ')"
 }
 
 $approvalText = Get-Content -LiteralPath $approval -Raw
