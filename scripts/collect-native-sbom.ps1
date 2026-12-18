@@ -261,6 +261,31 @@ try {
             'app', '-licenses', '-json', '-output', $lyrebirdBom,
             '-output-version', '1.6', '-main', './cmd/lyrebird', $lyrebirdRoot
         ) 'cyclonedx-gomod failed for Lyrebird Android/arm64 application'
+
+        # cyclonedx-gomod documents GOOS/GOARCH/CGO_ENABLED as properties of
+        # the main component. Fail closed if the generated BOM does not attest
+        # the same build constraints as build-pt-android.ps1.
+        $lyrebirdDocument = Get-Content -LiteralPath $lyrebirdBom -Raw | ConvertFrom-Json
+        if ($lyrebirdDocument.bomFormat -ne 'CycloneDX' -or
+            $lyrebirdDocument.specVersion -ne '1.6' -or
+            @($lyrebirdDocument.components).Count -lt 1 -or
+            -not $lyrebirdDocument.metadata -or
+            -not $lyrebirdDocument.metadata.component) {
+            throw 'Lyrebird SBOM is invalid or has no main component.'
+        }
+        $lyrebirdProperties = @($lyrebirdDocument.metadata.component.properties)
+        foreach ($expected in @(
+            @{ name = 'GOOS'; value = 'android' },
+            @{ name = 'GOARCH'; value = 'arm64' },
+            @{ name = 'CGO_ENABLED'; value = '1' }
+        )) {
+            $actual = @($lyrebirdProperties | Where-Object {
+                $_.name -eq $expected.name -and [string]$_.value -eq $expected.value
+            })
+            if ($actual.Count -ne 1) {
+                throw "Lyrebird SBOM does not attest $($expected.name)=$($expected.value)."
+            }
+        }
     } finally {
         Pop-Location
     }
@@ -405,7 +430,10 @@ foreach ($component in $components) {
         $ref = if ($component.purl) { [string]$component.purl } else { "urn:dropoff:component:$($component.name)@$($component.version)" }
         $component | Add-Member -NotePropertyName 'bom-ref' -NotePropertyValue $ref -Force
     }
-    if (-not $uniqueComponents.ContainsKey($ref)) { $uniqueComponents[$ref] = $component }
+    if ($uniqueComponents.ContainsKey($ref)) {
+        throw "Duplicate bom-ref in native inventory: $ref"
+    }
+    $uniqueComponents[$ref] = $component
 }
 
 $dependencies += $aarBomDependencies
@@ -424,13 +452,46 @@ $dependencyList = @()
 foreach ($ref in $uniqueDependencies.Keys) {
     $dependencyList += [pscustomobject]@{ ref = $ref; dependsOn = @($uniqueDependencies[$ref] | Sort-Object) }
 }
-$dependencyList += [pscustomobject]@{
-    ref = "pkg:generic/digital.dropoff.mobile-native-runtime@$appVersion"
-    dependsOn = @(
-        "pkg:generic/arti-android@$artiVersion",
-        "pkg:generic/lyrebird-android@$lyrebirdVersion",
-        "pkg:generic/libxray-aar@$libXrayVersion"
-    )
+# Connect the packaged runtime artifacts to the language-specific BOM roots.
+# Without these edges, component inventory exists but does not describe which
+# resolved graph is actually represented by each shipped executable.
+$artiRootRef = [string]((Get-Content -LiteralPath $artiBom -Raw | ConvertFrom-Json).metadata.component.'bom-ref')
+$lyrebirdRootRef = [string]$lyrebirdDocument.metadata.component.'bom-ref'
+if ([string]::IsNullOrWhiteSpace($artiRootRef) -or [string]::IsNullOrWhiteSpace($lyrebirdRootRef)) {
+    throw 'Arti or Lyrebird SBOM is missing its metadata root bom-ref.'
+}
+$dependencyList += @(
+    [pscustomobject]@{
+        ref = "pkg:generic/arti-android@$artiVersion"
+        dependsOn = @($artiRootRef)
+    },
+    [pscustomobject]@{
+        ref = "pkg:generic/lyrebird-android@$lyrebirdVersion"
+        dependsOn = @($lyrebirdRootRef)
+    },
+    [pscustomobject]@{
+        ref = "pkg:generic/digital.dropoff.mobile-native-runtime@$appVersion"
+        dependsOn = @(
+            "pkg:generic/arti-android@$artiVersion",
+            "pkg:generic/lyrebird-android@$lyrebirdVersion",
+            "pkg:generic/libxray-aar@$libXrayVersion"
+        )
+    }
+)
+
+# Every dependency edge must resolve to a component in the aggregate BOM.
+$knownRefs = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($componentRef in $uniqueComponents.Keys) { [void]$knownRefs.Add([string]$componentRef) }
+[void]$knownRefs.Add("pkg:generic/digital.dropoff.mobile-native-runtime@$appVersion")
+foreach ($edge in $dependencyList) {
+    if (-not $knownRefs.Contains([string]$edge.ref)) {
+        throw "SBOM dependency references an unknown component: $($edge.ref)"
+    }
+    foreach ($childRef in @($edge.dependsOn)) {
+        if (-not $knownRefs.Contains([string]$childRef)) {
+            throw "SBOM dependency edge points to an unknown component: $($edge.ref) -> $childRef"
+        }
+    }
 }
 
 $nativeBom = [ordered]@{
