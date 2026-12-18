@@ -193,7 +193,7 @@ jobs:
           if ($gradleInventory.Count -lt 1) { throw 'Gradle runtime license inventory is empty.' }
 
       - name: Verify generated Gradle license inventory
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $inventoryPath = 'licenses/SBOM/gradle-runtime-license-inventory.json'
