@@ -51,7 +51,7 @@ function Copy-LicenseFiles([string]$SourceDirectory, [string]$DestinationDirecto
         Get-ChildItem -LiteralPath $SourceDirectory -File
     }
     foreach ($item in $items) {
-        if ($item.Name -match '^(LICENSE|COPYING|NOTICE)(\..*)?$') {
+        if ($item.Name -match '^(LICENSE|COPYING|NOTICE)([-_.].*)?$') {
             $relative = $item.FullName.Substring($SourceDirectory.Length).TrimStart('\')
             $destination = Join-Path $DestinationDirectory $relative
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
@@ -237,7 +237,7 @@ try {
         foreach ($moduleDir in $moduleDirs) {
             if ([string]::IsNullOrWhiteSpace($moduleDir) -or -not (Test-Path $moduleDir -PathType Container)) { continue }
             $licenseFiles = @(Get-ChildItem -LiteralPath $moduleDir -File |
-                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)(\..*)?$' })
+                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)([-_.].*)?$' })
             if ($licenseFiles.Count -gt 0) {
                 $moduleIndex++
                 $moduleLicenseDir = Join-Path $dependencyLicenseRoot ('module-{0:D3}-{1}' -f $moduleIndex, (Split-Path -Leaf $moduleDir))
