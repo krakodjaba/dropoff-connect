@@ -117,16 +117,31 @@ foreach ($ref in $reviewRefSet) {
     if (-not $componentRefSet.Contains($ref)) { throw "License review contains unknown component: $ref" }
 }
 
-if ($review.status -ne 'approved' -or [int]$review.unknownLicenseCount -ne 0 -or [int]$review.unapprovedLicenseCount -ne 0) {
+$unapprovedCountProperty = $review.PSObject.Properties['unapprovedLicenseCount']
+if (-not $unapprovedCountProperty -or $null -eq $unapprovedCountProperty.Value) {
+    throw 'Native license review must explicitly record unapprovedLicenseCount: 0.'
+}
+if ($review.status -ne 'approved' -or
+    [int]$review.unknownLicenseCount -ne $nativeUnknown.Count -or
+    [int]$review.unknownLicenseCount -ne 0 -or
+    [int]$unapprovedCountProperty.Value -ne 0) {
     throw 'Native dependency license review is not approved or still contains unknown/unapproved licenses.'
 }
 $componentByRef = @{}
 foreach ($component in $native.components) { $componentByRef[[string]$component.'bom-ref'] = $component }
 foreach ($item in $review.reviewItems) {
     $component = $componentByRef[[string]$item.bomRef]
+    if ([string]$item.name -ne [string]$component.name -or
+        [string]$item.version -ne [string]$component.version) {
+        throw "License review identity does not match SBOM component: $($item.bomRef)"
+    }
     if ([string]$component.type -eq 'file') {
         if ($item.reviewStatus -ne 'not-applicable') {
             throw "Binary artifact must use not-applicable status with source obligations reviewed separately: $($item.name)"
+        }
+        $scopeProperty = @($component.properties | Where-Object { $_.name -eq 'dropoff:license-scope' })
+        if ($scopeProperty.Count -ne 1 -or [string]::IsNullOrWhiteSpace([string]$scopeProperty[0].value)) {
+            throw "Binary artifact has no explicit license-scope explanation: $($item.name)"
         }
     } elseif ($item.reviewStatus -ne 'approved') {
         throw "Non-file component has not been explicitly approved: $($item.name)"
@@ -138,12 +153,180 @@ if ($pendingReviews.Count -gt 0) {
     throw "Native components still have pending license review: $($pendingNames -join ', ')"
 }
 
+$gradleBomHash = Get-CanonicalTextSha256 $gradleBom
 $approvalText = Get-Content -LiteralPath $approval -Raw
-if ($approvalText -notmatch '(?m)^Decision:\s*APPROVED\s*$' -or
+$approvedNativeHash = [regex]::Match($approvalText, '(?m)^Native SBOM SHA-256:\s*([0-9a-f]{64})\s*
+
+$artiText = Get-Content -LiteralPath $artiLicense -Raw
+if ($artiText -notmatch 'Apache License' -or $artiText -notmatch 'Version 2\.0') {
+    throw 'Arti Apache-2.0 license text is invalid or does not match the selected license.'
+}
+$artiMitText = Get-Content -LiteralPath $artiMitLicense -Raw
+if ($artiMitText -notmatch 'Permission is hereby granted') {
+    throw 'Arti MIT license text is invalid.'
+}
+$lyrebirdText = Get-Content -LiteralPath $lyrebirdLicense -Raw
+if ($lyrebirdText -notmatch 'Copyright \(c\) 2023, The Tor Project' -or
+    $lyrebirdText -notmatch 'Copyright \(c\) 2012 The Go Authors' -or
+    $lyrebirdText -notmatch 'Redistribution and use in source and binary forms' -or
+    $lyrebirdText -notmatch 'Redistributions in binary form' -or
+    $lyrebirdText -notmatch 'Neither the name') {
+    throw 'Lyrebird BSD-2/BSD-3 license notices are invalid or incomplete.'
+}
+if ((Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Mozilla Public License' -or
+    (Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Version 2\.0') {
+    throw 'Xray-core MPL-2.0 license text is invalid.'
+}
+if ((Get-Content -LiteralPath $libxrayLicense -Raw) -notmatch 'Permission is hereby granted') {
+    throw 'libXray MIT license text is invalid.'
+}
+
+Write-Host "Release license gate passed. Gradle components: $(@($gradle.components).Count); native components: $(@($native.components).Count)." -ForegroundColor Green
+)
+$approvedGradleHash = [regex]::Match($approvalText, '(?m)^Gradle SBOM SHA-256:\s*([0-9a-f]{64})\s*
+
+$artiText = Get-Content -LiteralPath $artiLicense -Raw
+if ($artiText -notmatch 'Apache License' -or $artiText -notmatch 'Version 2\.0') {
+    throw 'Arti Apache-2.0 license text is invalid or does not match the selected license.'
+}
+$artiMitText = Get-Content -LiteralPath $artiMitLicense -Raw
+if ($artiMitText -notmatch 'Permission is hereby granted') {
+    throw 'Arti MIT license text is invalid.'
+}
+$lyrebirdText = Get-Content -LiteralPath $lyrebirdLicense -Raw
+if ($lyrebirdText -notmatch 'Copyright \(c\) 2023, The Tor Project' -or
+    $lyrebirdText -notmatch 'Copyright \(c\) 2012 The Go Authors' -or
+    $lyrebirdText -notmatch 'Redistribution and use in source and binary forms' -or
+    $lyrebirdText -notmatch 'Redistributions in binary form' -or
+    $lyrebirdText -notmatch 'Neither the name') {
+    throw 'Lyrebird BSD-2/BSD-3 license notices are invalid or incomplete.'
+}
+if ((Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Mozilla Public License' -or
+    (Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Version 2\.0') {
+    throw 'Xray-core MPL-2.0 license text is invalid.'
+}
+if ((Get-Content -LiteralPath $libxrayLicense -Raw) -notmatch 'Permission is hereby granted') {
+    throw 'libXray MIT license text is invalid.'
+}
+
+Write-Host "Release license gate passed. Gradle components: $(@($gradle.components).Count); native components: $(@($native.components).Count)." -ForegroundColor Green
+)
+if ($approvalText -notmatch '(?m)^Decision:\s*APPROVED\s*
+
+$artiText = Get-Content -LiteralPath $artiLicense -Raw
+if ($artiText -notmatch 'Apache License' -or $artiText -notmatch 'Version 2\.0') {
+    throw 'Arti Apache-2.0 license text is invalid or does not match the selected license.'
+}
+$artiMitText = Get-Content -LiteralPath $artiMitLicense -Raw
+if ($artiMitText -notmatch 'Permission is hereby granted') {
+    throw 'Arti MIT license text is invalid.'
+}
+$lyrebirdText = Get-Content -LiteralPath $lyrebirdLicense -Raw
+if ($lyrebirdText -notmatch 'Copyright \(c\) 2023, The Tor Project' -or
+    $lyrebirdText -notmatch 'Copyright \(c\) 2012 The Go Authors' -or
+    $lyrebirdText -notmatch 'Redistribution and use in source and binary forms' -or
+    $lyrebirdText -notmatch 'Redistributions in binary form' -or
+    $lyrebirdText -notmatch 'Neither the name') {
+    throw 'Lyrebird BSD-2/BSD-3 license notices are invalid or incomplete.'
+}
+if ((Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Mozilla Public License' -or
+    (Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Version 2\.0') {
+    throw 'Xray-core MPL-2.0 license text is invalid.'
+}
+if ((Get-Content -LiteralPath $libxrayLicense -Raw) -notmatch 'Permission is hereby granted') {
+    throw 'libXray MIT license text is invalid.'
+}
+
+Write-Host "Release license gate passed. Gradle components: $(@($gradle.components).Count); native components: $(@($native.components).Count)." -ForegroundColor Green
+ -or
     $approvalText -notmatch '(?m)^Reviewer:\s*\S+' -or
-    $approvalText -notmatch '(?m)^Unknown license count:\s*0\s*$' -or
-    $approvalText -notmatch '(?m)^Xray-core exact MPL source attached to release:\s*yes\s*$') {
-    throw 'Human binary redistribution approval is incomplete.'
+    $approvalText -notmatch '(?m)^Unknown license count:\s*0\s*
+
+$artiText = Get-Content -LiteralPath $artiLicense -Raw
+if ($artiText -notmatch 'Apache License' -or $artiText -notmatch 'Version 2\.0') {
+    throw 'Arti Apache-2.0 license text is invalid or does not match the selected license.'
+}
+$artiMitText = Get-Content -LiteralPath $artiMitLicense -Raw
+if ($artiMitText -notmatch 'Permission is hereby granted') {
+    throw 'Arti MIT license text is invalid.'
+}
+$lyrebirdText = Get-Content -LiteralPath $lyrebirdLicense -Raw
+if ($lyrebirdText -notmatch 'Copyright \(c\) 2023, The Tor Project' -or
+    $lyrebirdText -notmatch 'Copyright \(c\) 2012 The Go Authors' -or
+    $lyrebirdText -notmatch 'Redistribution and use in source and binary forms' -or
+    $lyrebirdText -notmatch 'Redistributions in binary form' -or
+    $lyrebirdText -notmatch 'Neither the name') {
+    throw 'Lyrebird BSD-2/BSD-3 license notices are invalid or incomplete.'
+}
+if ((Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Mozilla Public License' -or
+    (Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Version 2\.0') {
+    throw 'Xray-core MPL-2.0 license text is invalid.'
+}
+if ((Get-Content -LiteralPath $libxrayLicense -Raw) -notmatch 'Permission is hereby granted') {
+    throw 'libXray MIT license text is invalid.'
+}
+
+Write-Host "Release license gate passed. Gradle components: $(@($gradle.components).Count); native components: $(@($native.components).Count)." -ForegroundColor Green
+ -or
+    $approvalText -notmatch '(?m)^Unapproved license count:\s*0\s*
+
+$artiText = Get-Content -LiteralPath $artiLicense -Raw
+if ($artiText -notmatch 'Apache License' -or $artiText -notmatch 'Version 2\.0') {
+    throw 'Arti Apache-2.0 license text is invalid or does not match the selected license.'
+}
+$artiMitText = Get-Content -LiteralPath $artiMitLicense -Raw
+if ($artiMitText -notmatch 'Permission is hereby granted') {
+    throw 'Arti MIT license text is invalid.'
+}
+$lyrebirdText = Get-Content -LiteralPath $lyrebirdLicense -Raw
+if ($lyrebirdText -notmatch 'Copyright \(c\) 2023, The Tor Project' -or
+    $lyrebirdText -notmatch 'Copyright \(c\) 2012 The Go Authors' -or
+    $lyrebirdText -notmatch 'Redistribution and use in source and binary forms' -or
+    $lyrebirdText -notmatch 'Redistributions in binary form' -or
+    $lyrebirdText -notmatch 'Neither the name') {
+    throw 'Lyrebird BSD-2/BSD-3 license notices are invalid or incomplete.'
+}
+if ((Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Mozilla Public License' -or
+    (Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Version 2\.0') {
+    throw 'Xray-core MPL-2.0 license text is invalid.'
+}
+if ((Get-Content -LiteralPath $libxrayLicense -Raw) -notmatch 'Permission is hereby granted') {
+    throw 'libXray MIT license text is invalid.'
+}
+
+Write-Host "Release license gate passed. Gradle components: $(@($gradle.components).Count); native components: $(@($native.components).Count)." -ForegroundColor Green
+ -or
+    $approvalText -notmatch '(?m)^Xray-core exact MPL source attached to release:\s*yes\s*
+
+$artiText = Get-Content -LiteralPath $artiLicense -Raw
+if ($artiText -notmatch 'Apache License' -or $artiText -notmatch 'Version 2\.0') {
+    throw 'Arti Apache-2.0 license text is invalid or does not match the selected license.'
+}
+$artiMitText = Get-Content -LiteralPath $artiMitLicense -Raw
+if ($artiMitText -notmatch 'Permission is hereby granted') {
+    throw 'Arti MIT license text is invalid.'
+}
+$lyrebirdText = Get-Content -LiteralPath $lyrebirdLicense -Raw
+if ($lyrebirdText -notmatch 'Copyright \(c\) 2023, The Tor Project' -or
+    $lyrebirdText -notmatch 'Copyright \(c\) 2012 The Go Authors' -or
+    $lyrebirdText -notmatch 'Redistribution and use in source and binary forms' -or
+    $lyrebirdText -notmatch 'Redistributions in binary form' -or
+    $lyrebirdText -notmatch 'Neither the name') {
+    throw 'Lyrebird BSD-2/BSD-3 license notices are invalid or incomplete.'
+}
+if ((Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Mozilla Public License' -or
+    (Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Version 2\.0') {
+    throw 'Xray-core MPL-2.0 license text is invalid.'
+}
+if ((Get-Content -LiteralPath $libxrayLicense -Raw) -notmatch 'Permission is hereby granted') {
+    throw 'libXray MIT license text is invalid.'
+}
+
+Write-Host "Release license gate passed. Gradle components: $(@($gradle.components).Count); native components: $(@($native.components).Count)." -ForegroundColor Green
+ -or
+    -not $approvedNativeHash.Success -or $approvedNativeHash.Groups[1].Value -ne $nativeBomHash -or
+    -not $approvedGradleHash.Success -or $approvedGradleHash.Groups[1].Value -ne $gradleBomHash) {
+    throw 'Human binary redistribution approval is incomplete or is not bound to the exact Gradle/native SBOM digests.'
 }
 
 $artiText = Get-Content -LiteralPath $artiLicense -Raw
