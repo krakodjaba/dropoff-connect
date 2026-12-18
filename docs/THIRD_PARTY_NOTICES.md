@@ -101,7 +101,7 @@ Apache-2.0 **не означает**, что можно удалить чужи�
 ### Осталось до signed early-testing prerelease
 
 - [ ] Успешно пройти `release-pr-validation.yml`: native collector на ephemeral Windows runner, Gradle runtime SBOM/inventory/hash checks и notices-bundle preparation. Артефакты PR — validation evidence, не release approval.
-- [ ] После merge сгенерировать официальный native inventory на `main` через `native-sbom.yml` и сохранить generated SBOM, review queue, inventories и upstream license texts в репозитории.
+- [ ] После merge запустить `native-sbom.yml` на `main`: он генерирует native SBOM, Gradle `releaseRuntimeClasspath` SBOM и runtime license inventory в одном artifact. Сохранить `gradle-runtime.cdx.json`, `gradle-runtime-license-inventory.json`, native SBOM/review queue, inventories и upstream license texts в `licenses/SBOM/`.
 - [ ] Проверить фактический Arti feature-resolved graph, включая наличие/отсутствие LGPL-3.0-only `equix`/`hashx`; при наличии выполнить соответствующие LGPL obligations.
 - [ ] Проверить все Lyrebird Go modules и оба BSD copyright block по exact source files; проверить opaque libXray native payloads и все компоненты без license metadata.
 - [ ] Проверить каждый Release runtime component без embedded license file по upstream POM/source и зафиксировать обоснование.
