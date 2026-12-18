@@ -101,7 +101,7 @@ Do not run `setup-release-signing.ps1` if the production key already exists: tha
 1. Merge the reviewed release changes into `main`.
 2. Confirm all CI checks are green on the exact intended commit.
 3. For an early signed prerelease, device acceptance and packet-capture checks may remain deferred. Do not describe that prerelease as generally available or production-validated.
-4. Confirm the Gradle runtime CycloneDX SBOM, native transitive CycloneDX SBOM, Arti/Go/Gradle runtime license inventories, extracted upstream LICENSE/NOTICE resources and digest-bound human approval are complete.
+4. Confirm the Gradle CycloneDX SBOM is scoped to `releaseRuntimeClasspath`, its artifact set and SHA-256 inventory match the resolved Gradle graph, the native transitive CycloneDX SBOM and Arti/Go/Gradle license inventories are complete, root license copies match inventory hashes, and the extracted upstream LICENSE/NOTICE resources plus digest-bound human approval are present.
 5. Update Gradle `versionName` (and `versionCode` as required), merge that change, and wait for CI.
 6. Create the tag on the exact current `main` commit. Example only:
 
