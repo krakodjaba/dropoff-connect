@@ -151,6 +151,84 @@ if ($artiDocument.bomFormat -ne 'CycloneDX' -or
     throw 'Arti CycloneDX output is invalid or does not match cargo-cyclonedx 0.5.10 output contract.'
 }
 
+# Export the exact feature- and target-resolved Cargo package graph used by Arti.
+# This is also the source of the transitive crate license-text inventory.
+$artiMetadataPath = Join-Path $OutputDirectory 'arti-cargo-metadata.json'
+Invoke-Checked 'cargo' @(
+    'metadata', '--format-version', '1', '--locked',
+    '--manifest-path', $artiManifest,
+    '--no-default-features', '--features', $artiFeatures,
+    '--filter-platform', $artiTarget
+) 'Cargo metadata failed for the pinned Arti target/features'
+$artiMetadata = Get-Content -LiteralPath $artiMetadataPath -Raw -ErrorAction SilentlyContinue
+if ([string]::IsNullOrWhiteSpace($artiMetadata)) {
+    # Re-run with stdout redirected to a file; keep stderr visible for diagnostics.
+    & cargo metadata --format-version 1 --locked --manifest-path $artiManifest --no-default-features --features $artiFeatures --filter-platform $artiTarget |
+        Set-Content -LiteralPath $artiMetadataPath -Encoding UTF8
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to persist Arti Cargo metadata.' }
+    $artiMetadata = Get-Content -LiteralPath $artiMetadataPath -Raw
+}
+$artiMetadata = $artiMetadata | ConvertFrom-Json
+if (-not $artiMetadata.resolve -or @($artiMetadata.resolve.nodes).Count -lt 1) {
+    throw 'Arti Cargo metadata has no resolved dependency graph.'
+}
+$artiPackagesById = @{}
+foreach ($package in $artiMetadata.packages) { $artiPackagesById[[string]$package.id] = $package }
+$artiResolvedPackageIds = @($artiMetadata.resolve.nodes | ForEach-Object { [string]$_.id } | Sort-Object -Unique)
+$artiDependencyLicenseRoot = Join-Path $OutputDirectory 'upstream-licenses\\arti-dependencies'
+New-Item -ItemType Directory -Force -Path $artiDependencyLicenseRoot | Out-Null
+$artiLicenseInventory = @()
+$artiPackageIndex = 0
+foreach ($packageId in $artiResolvedPackageIds) {
+    if (-not $artiPackagesById.ContainsKey($packageId)) {
+        throw "Arti resolved graph references a missing package record: $packageId"
+    }
+    $package = $artiPackagesById[$packageId]
+    if ([string]$package.name -eq 'arti' -and [string]$package.version -eq $artiVersion) { continue }
+    $packageDir = Split-Path -Parent ([string]$package.manifest_path)
+    if (-not (Test-Path $packageDir -PathType Container)) {
+        throw "Arti crate source directory is unavailable: $($package.name)@$($package.version)"
+    }
+    $licenseFiles = @(Get-ChildItem -LiteralPath $packageDir -File -Recurse |
+        Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$' })
+    if (-not [string]::IsNullOrWhiteSpace([string]$package.license_file)) {
+        $declaredLicenseFile = Join-Path $packageDir ([string]$package.license_file)
+        if ((Test-Path $declaredLicenseFile -PathType Leaf) -and
+            -not ($licenseFiles | Where-Object { $_.FullName -eq (Get-Item $declaredLicenseFile).FullName })) {
+            $licenseFiles += Get-Item -LiteralPath $declaredLicenseFile
+        }
+    }
+    $copiedLicenseFiles = @()
+    if ($licenseFiles.Count -gt 0) {
+        $artiPackageIndex++
+        $safePackageName = ([string]$package.name -replace '[^A-Za-z0-9._-]', '_')
+        $safePackageVersion = ([string]$package.version -replace '[^A-Za-z0-9._-]', '_')
+        $packageLicenseDir = Join-Path $artiDependencyLicenseRoot ('crate-{0:D4}-{1}-{2}' -f $artiPackageIndex, $safePackageName, $safePackageVersion)
+        foreach ($licenseFile in $licenseFiles) {
+            $relativeLicensePath = $licenseFile.FullName.Substring($packageDir.Length).TrimStart('\')
+            $destination = Join-Path $packageLicenseDir $relativeLicensePath
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+            Copy-Item -LiteralPath $licenseFile.FullName -Destination $destination -Force
+            $copiedLicenseFiles += [pscustomobject]@{
+                path = $relativeLicensePath.Replace('\','/')
+                sha256 = Get-Sha256 $licenseFile.FullName
+            }
+        }
+    }
+    $artiLicenseInventory += [pscustomobject]@{
+        package = [string]$package.name
+        version = [string]$package.version
+        packageId = $packageId
+        declaredLicense = [string]$package.license
+        declaredLicenseFile = [string]$package.license_file
+        licenseFileCount = $licenseFiles.Count
+        status = if ($licenseFiles.Count -gt 0) { 'license-files-captured' } else { 'no-license-file-found' }
+        files = $copiedLicenseFiles
+    }
+}
+$artiLicenseInventory | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'arti-crate-license-inventory.json') -Encoding UTF8
+$artiCargoMetadataCanonical = Get-CanonicalTextSha256 $artiMetadataPath
+
 $artiLicenseOutput = Join-Path $OutputDirectory 'upstream-licenses\arti-2.9.0'
 Copy-LicenseFiles -SourceDirectory $artiSource.FullName -DestinationDirectory $artiLicenseOutput
 if (-not (Test-Path (Join-Path $artiLicenseOutput 'LICENSE-APACHE'))) { throw 'Arti LICENSE-APACHE is missing.' }
