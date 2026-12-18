@@ -79,6 +79,27 @@ function Test-LicenseInventoryFiles($Inventory, [string]$InventoryName) {
         }
     }
 }
+function Test-RootLicenseCopyMatchesInventory($Entry, [string]$ReleaseDirectory, [string]$InventoryName) {
+    $relativeBundlePath = [string]$Entry.bundlePath
+    if ([string]::IsNullOrWhiteSpace($relativeBundlePath)) {
+        throw "$InventoryName main package has no inventory bundle path."
+    }
+    $sbomRoot = Join-Path (Join-Path $root 'licenses') 'SBOM'
+    $inventoryRoot = Join-Path $sbomRoot ($relativeBundlePath -replace '/', '\')
+    $files = @($Entry.files)
+    if ($files.Count -lt 1) { throw "$InventoryName main package has no captured license files." }
+    foreach ($licenseFile in $files) {
+        $relativeFilePath = [string]$licenseFile.path
+        $inventoryFilePath = Join-Path $inventoryRoot ($relativeFilePath -replace '/', '\')
+        $releaseFilePath = Join-Path $ReleaseDirectory ($relativeFilePath -replace '/', '\')
+        if (-not (Test-Path -LiteralPath $releaseFilePath -PathType Leaf)) {
+            throw "$InventoryName root license copy is missing: $relativeFilePath"
+        }
+        if ((Get-FileSha256 $inventoryFilePath) -ne (Get-FileSha256 $releaseFilePath)) {
+            throw "$InventoryName root license copy differs from its digest-bound inventory: $relativeFilePath"
+        }
+    }
+}
 $firstPartyLicense = Require-File 'LICENSE'
 $gradleBom = Require-File 'app\build\reports\cyclonedx\bom.json'
 $nativeBom = Require-File 'licenses\SBOM\native-transitive.cdx.json'
@@ -176,6 +197,12 @@ $gradleLicenseInventory = Get-Content -LiteralPath $gradleLicenseInventoryFile -
 Test-LicenseInventoryFiles $artiInventory 'Arti'
 Test-LicenseInventoryFiles $lyrebirdInventory 'Lyrebird'
 Test-LicenseInventoryFiles $gradleLicenseInventory 'Gradle runtime'
+$artiRootInventory = @($artiInventory | Where-Object { [string]$_.package -eq 'arti' -and [string]$_.version -eq '2.9.0' })
+if ($artiRootInventory.Count -ne 1) { throw 'Arti root crate license evidence is missing or duplicated.' }
+Test-RootLicenseCopyMatchesInventory $artiRootInventory[0] (Join-Path (Join-Path $root 'licenses') 'arti-2.9.0') 'Arti'
+$lyrebirdMainModule = @($lyrebirdInventory | Where-Object { $_.isMainModule -eq $true })
+if ($lyrebirdMainModule.Count -ne 1) { throw 'Lyrebird main-module license evidence is missing or duplicated.' }
+Test-RootLicenseCopyMatchesInventory $lyrebirdMainModule[0] (Join-Path (Join-Path $root 'licenses') 'lyrebird-0.10.1') 'Lyrebird'
 if (@($gradleLicenseInventory).Count -lt 1) {
     throw 'Gradle runtime license inventory is empty.'
 }
