@@ -89,7 +89,7 @@ if (-not (Test-Path $artiLock)) {
 $artiBom = Join-Path $OutputDirectory 'arti-native.cdx.json'
 Push-Location $artiSource.FullName
 try {
-    Invoke-Checked 'cargo' @(
+    Invoke-Checked $cargoCycloneDx @(
         'cyclonedx', '--manifest-path', $artiManifest, '--format', 'json',
         '--describe', 'binaries', '--target', $artiTarget,
         '--no-default-features', '--features', $artiFeatures,
@@ -347,6 +347,14 @@ $nativeBom = [ordered]@{
     components = @($uniqueComponents.Values | Sort-Object { $_.'bom-ref' })
     dependencies = $dependencyList
 }
+$dependencyList += [pscustomobject]@{
+    ref = 'pkg:generic/digital.dropoff.mobile-native-runtime@0.4.0'
+    dependsOn = @(
+        "pkg:generic/arti-android@$artiVersion",
+        "pkg:generic/lyrebird-android@$lyrebirdVersion",
+        "pkg:generic/libxray-aar@$libXrayVersion"
+    )
+}
 $nativeBomPath = Join-Path $OutputDirectory 'native-transitive.cdx.json'
 $nativeBom | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $nativeBomPath -Encoding UTF8
 
@@ -383,8 +391,13 @@ $licenseReview | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $reviewPath
 $repoArtiLicenseDir = Join-Path $root 'licenses\arti-2.9.0'
 $repoLyrebirdLicenseDir = Join-Path $root "licenses\lyrebird-$lyrebirdVersion"
 New-Item -ItemType Directory -Force -Path $repoArtiLicenseDir, $repoLyrebirdLicenseDir | Out-Null
-Copy-Item -LiteralPath (Join-Path $artiLicenseDir '*') -Destination $repoArtiLicenseDir -Force
-Copy-Item -LiteralPath (Join-Path $lyrebirdLicenseDir '*') -Destination $repoLyrebirdLicenseDir -Recurse -Force
+Get-ChildItem -LiteralPath $artiLicenseDir -File | Copy-Item -Destination $repoArtiLicenseDir -Force
+Get-ChildItem -LiteralPath $lyrebirdLicenseDir -File -Recurse | ForEach-Object {
+    $relative = $_.FullName.Substring($lyrebirdLicenseDir.Length).TrimStart('\')
+    $destination = Join-Path $repoLyrebirdLicenseDir $relative
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+    Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
+}
 
 @(
     "Arti version: $artiVersion"
