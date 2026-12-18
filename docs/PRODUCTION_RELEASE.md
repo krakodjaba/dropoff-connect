@@ -43,12 +43,12 @@ The repository ruleset was verified on 18 December 2026: it is active for `refs/
 
 Open **Settings → Environments → New environment** and create `production`.
 
-Recommended controls:
+Current environment policy (verified 18 December 2026):
 
-- Required reviewers: at least one release approver.
-- Enable **Prevent self-review** where available.
+- Required reviewers: **disabled by explicit operator decision**; no second account or manual approval is assumed.
 - Deployment branches and tags: allow only tags matching `v*`.
-- Keep production signing secrets out of ordinary repository workflows; the release job is the only job that references them.
+- Administrator bypass remains enabled at the environment level; the repository tag ruleset itself has no bypass actors and blocks tag updates/deletions.
+- Keep production signing secrets out of ordinary repository workflows; only the release job references them.
 
 Store all five values as **environment secrets** under `production`, not repository-wide Actions secrets. This limits their availability to jobs that explicitly target the protected production environment.
 
@@ -61,7 +61,7 @@ The release job uses `[self-hosted, Windows, X64]`. Confirm `TWS-Connect` is onl
 - Android SDK Build Tools including `apksigner`;
 - network access to GitHub and the configured Gradle/Maven repositories.
 
-The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. The Debug CI workflow intentionally does not execute pull-request code on this machine; changes are validated after merge by the main-branch push build. Do not add a PR trigger back to this workflow unless PR builds are moved to GitHub-hosted or ephemeral isolated runners. Keep the Windows service account isolated from personal files and interactive sessions.
+The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. The `android-ci.yml` workflow intentionally does not execute pull-request code on this machine. PR code is validated by `release-pr-validation.yml` on ephemeral GitHub-hosted Windows/Ubuntu runners with read-only repository permissions and no secrets; it runs the native SBOM collector, Gradle SBOM/runtime license inventory, hash checks and notices-bundle preparation. The main-branch push build then validates the trusted merge. Do not add a PR trigger back to the persistent self-hosted workflow. Keep the Windows service account isolated from personal files and interactive sessions.
 
 ## Production signing secrets
 
@@ -83,7 +83,7 @@ gh auth login
 Defaults:
 
 - Repository: `krakodjaba/dropoff-connect`
-- Keystore: `%USERPROFILE%\DROP-OFF\signing\dropoff-production.p12`
+- Keystore: `%USERPROFILE%\DROP-OFF\signing-v2\dropoff-production.p12`
 - Alias: `dropoff-release`
 
 Override parameters if the existing key uses another path or alias:
