@@ -20,6 +20,7 @@ $nativeBom = Require-File 'licenses\SBOM\native-transitive.cdx.json'
 $licenseReview = Require-File 'licenses\SBOM\native-license-review.json'
 $approval = Require-File 'licenses\RELEASE_APPROVED.md'
 $artiLicense = Require-File 'licenses\arti-2.9.0\LICENSE-APACHE'
+$artiMitLicense = Require-File 'licenses\arti-2.9.0\LICENSE-MIT'
 $lyrebirdLicense = Require-File 'licenses\lyrebird-0.10.1\LICENSE'
 $xrayCommitFile = Require-File 'licenses\xray-core-source.commit'
 $libxrayLicense = Require-File 'licenses\libXray-MIT.txt'
@@ -52,6 +53,7 @@ if ($native.bomFormat -ne 'CycloneDX' -or @($native.components).Count -lt 5) {
     throw 'Native transitive CycloneDX SBOM is missing, invalid, or implausibly incomplete.'
 }
 $nativeUnknown = @($native.components | Where-Object {
+    if ([string]$_.type -eq 'file') { return $false }
     $licenseProperty = $_.PSObject.Properties['licenses']
     $evidenceProperty = $_.PSObject.Properties['evidence']
     $declared = $licenseProperty -and @($licenseProperty.Value).Count -gt 0
@@ -83,6 +85,10 @@ if ($approvalText -notmatch '(?m)^Decision:\s*APPROVED\s*$' -or
 $artiText = Get-Content -LiteralPath $artiLicense -Raw
 if ($artiText -notmatch 'Apache License' -or $artiText -notmatch 'Version 2\.0') {
     throw 'Arti Apache-2.0 license text is invalid or does not match the selected license.'
+}
+$artiMitText = Get-Content -LiteralPath $artiMitLicense -Raw
+if ($artiMitText -notmatch 'Permission is hereby granted') {
+    throw 'Arti MIT license text is invalid.'
 }
 $lyrebirdText = Get-Content -LiteralPath $lyrebirdLicense -Raw
 if ($lyrebirdText -notmatch 'Copyright \(c\) 2023, The Tor Project' -or
