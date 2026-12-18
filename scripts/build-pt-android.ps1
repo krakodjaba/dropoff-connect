@@ -5,6 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $LyrebirdVersion = '0.10.1'
+$LyrebirdExpectedCommit = '0332f937b7406783ce894a9e2d300333a82b4790'
 $GoVersion = '1.27.3'
 $GoZipSha256 = 'f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
@@ -76,7 +77,7 @@ if ($LASTEXITCODE -ne 0 -or $goVersionOutput -notmatch "go$([regex]::Escape($GoV
 # be reset by some network paths; retry it over HTTP/1.1, then fall back to the
 # tag archive from the same official GitLab project. Never substitute a fork.
 $LyrebirdRepo = 'https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird.git'
-$LyrebirdArchiveUrl = "https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/-/archive/$LyrebirdVersion/lyrebird-$LyrebirdVersion.zip"
+$LyrebirdArchiveUrl = "https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/-/archive/$LyrebirdExpectedCommit/lyrebird-$LyrebirdExpectedCommit.zip"
 $SourceMarker = Join-Path $SourceRoot '.dropoff-source-origin'
 $sourceReady = $false
 
