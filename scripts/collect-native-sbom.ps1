@@ -422,8 +422,12 @@ $artiCargoMetadataCanonical = Get-CanonicalTextSha256 $artiMetadataPath
 
 $artiLicenseOutput = Join-Path $OutputDirectory 'upstream-licenses\arti-2.9.0'
 Copy-LicenseFiles -SourceDirectory $artiSource.FullName -DestinationDirectory $artiLicenseOutput
-if (-not (Test-Path (Join-Path $artiLicenseOutput 'LICENSE-APACHE'))) { throw 'Arti LICENSE-APACHE is missing.' }
-if (-not (Test-Path (Join-Path $artiLicenseOutput 'LICENSE-MIT'))) { throw 'Arti LICENSE-MIT is missing.' }
+$artiReleaseLicenseOutput = Join-Path $root 'licenses\arti-2.9.0'
+Copy-LicenseFiles -SourceDirectory $artiSource.FullName -DestinationDirectory $artiReleaseLicenseOutput
+foreach ($licenseRoot in @($artiLicenseOutput, $artiReleaseLicenseOutput)) {
+    if (-not (Test-Path (Join-Path $licenseRoot 'LICENSE-APACHE'))) { throw "Arti LICENSE-APACHE is missing from $licenseRoot." }
+    if (-not (Test-Path (Join-Path $licenseRoot 'LICENSE-MIT'))) { throw "Arti LICENSE-MIT is missing from $licenseRoot." }
+}
 
 # Download and verify the same pinned Go toolchain used by the Lyrebird build.
 if (-not (Test-Path $goExe)) {
@@ -512,8 +516,12 @@ $lyrebirdGoSumSha256 = Get-Sha256 $lyrebirdGoSum
 
 $lyrebirdLicenseOutput = Join-Path $OutputDirectory "upstream-licenses\lyrebird-$lyrebirdVersion"
 Copy-LicenseFiles -SourceDirectory $lyrebirdRoot -DestinationDirectory $lyrebirdLicenseOutput -Recurse
-if (-not (Get-ChildItem -LiteralPath $lyrebirdLicenseOutput -File -Recurse | Where-Object { $_.Name -match '^LICENSE' })) {
-    throw 'Lyrebird upstream LICENSE files were not found in the exact source tag.'
+$lyrebirdReleaseLicenseOutput = Join-Path $root "licenses\lyrebird-$lyrebirdVersion"
+Copy-LicenseFiles -SourceDirectory $lyrebirdRoot -DestinationDirectory $lyrebirdReleaseLicenseOutput -Recurse
+foreach ($licenseRoot in @($lyrebirdLicenseOutput, $lyrebirdReleaseLicenseOutput)) {
+    if (-not (Get-ChildItem -LiteralPath $licenseRoot -File -Recurse | Where-Object { $_.Name -match '^LICENSE' })) {
+        throw "Lyrebird upstream LICENSE files were not found in $licenseRoot."
+    }
 }
 
 $lyrebirdBom = Join-Path $OutputDirectory 'lyrebird-native.cdx.json'
