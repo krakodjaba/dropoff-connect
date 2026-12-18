@@ -88,7 +88,7 @@ Apache-2.0 **не означает**, что можно удалить чужи�
 
 - [x] Зафиксированы upstream tag commits libXray v26.11.9 и Xray-core v26.11.9; AAR и source archive закреплены SHA-256/commit pins.
 - [x] CycloneDX Gradle plugin 3.6.1 настроен только на `releaseRuntimeClasspath`; неразрешённые runtime dependencies должны завершать генерацию ошибкой.
-- [x] `collectReleaseRuntimeLicenseTexts` извлекает LICENSE/NOTICE/COPYING/UNLICENSE/COPYRIGHT/THIRD-PARTY-NOTICES/PATENTS/AL2.0/LGPL2.1/DEPENDENCIES из resolved Release runtime JAR/AAR, сохраняет artifact/file SHA-256 и копирует тексты в APK assets.
+- [x] `collectReleaseRuntimeLicenseTexts` рекурсивно извлекает LICENSE/NOTICE/COPYING/UNLICENSE/COPYRIGHT/THIRD-PARTY-NOTICES/PATENTS/AL2.0/LGPL2.1/DEPENDENCIES из resolved Release runtime JAR/AAR, включая вложенные `classes.jar` и embedded JAR/ZIP, сохраняет artifact/file SHA-256 и копирует тексты в APK assets.
 - [x] Добавлена отдельная Gradle-задача проверки полного runtime artifact set и SHA-256; APK verifier дополнительно проверяет packaged assets.
 - [x] Реализован Arti collector: `cargo metadata --locked`, CycloneDX для `aarch64-linux-android` и точный feature set `tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite`; Cargo.lock и resolved graph фиксируются.
 - [x] Для Lyrebird 0.10.1 закреплён immutable commit `0332f937b7406783ce894a9e2d300333a82b4790`; collector формирует Android/arm64 Go module graph и отмечает main module.
