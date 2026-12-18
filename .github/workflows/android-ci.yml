@@ -103,7 +103,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\gradlew.bat :app:collectReleaseRuntimeLicenseTexts --console=plain
+          & .\gradlew.bat :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory --console=plain
           if ($LASTEXITCODE -ne 0) { throw 'Gradle runtime license inventory generation failed.' }
           if (-not (Test-Path '.\licenses\SBOM\gradle-runtime-license-inventory.json')) {
             throw 'Gradle runtime license inventory was not generated.'
