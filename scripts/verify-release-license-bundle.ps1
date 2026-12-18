@@ -27,6 +27,41 @@ function Require-File([string]$RelativePath) {
     return $path
 }
 
+function Get-FileSha256([string]$Path) {
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+function Test-LicenseInventoryFiles($Inventory, [string]$InventoryName) {
+    $base = Join-Path $root 'licenses\SBOM'
+    foreach ($entry in @($Inventory)) {
+        if ([int]$entry.licenseFileCount -lt 1 -or @($entry.files).Count -ne [int]$entry.licenseFileCount) {
+            throw "$InventoryName entry has an incomplete license-file list: $($entry.package)$($entry.module)@$($entry.version)"
+        }
+        $relativeBundlePath = [string]$entry.bundlePath
+        if ([string]::IsNullOrWhiteSpace($relativeBundlePath) -or
+            [IO.Path]::IsPathRooted($relativeBundlePath) -or
+            $relativeBundlePath -match '(^|[\\/])\.\.([\\/]|$)') {
+            throw "$InventoryName entry has an unsafe or missing bundlePath."
+        }
+        $entryRoot = Join-Path $base ($relativeBundlePath -replace '/', '\')
+        foreach ($licenseFile in @($entry.files)) {
+            $relativeFilePath = [string]$licenseFile.path
+            if ([string]::IsNullOrWhiteSpace($relativeFilePath) -or
+                [IO.Path]::IsPathRooted($relativeFilePath) -or
+                $relativeFilePath -match '(^|[\\/])\.\.([\\/]|$)') {
+                throw "$InventoryName entry has an unsafe license file path."
+            }
+            $filePath = Join-Path $entryRoot ($relativeFilePath -replace '/', '\')
+            if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
+                throw "$InventoryName license text is missing from release bundle: $relativeBundlePath/$relativeFilePath"
+            }
+            if ((Get-FileSha256 $filePath) -ne [string]$licenseFile.sha256) {
+                throw "$InventoryName license text hash mismatch: $relativeBundlePath/$relativeFilePath"
+            }
+        }
+    }
+}
+
 $gradleBom = Require-File 'app\build\reports\cyclonedx\bom.json'
 $nativeBom = Require-File 'licenses\SBOM\native-transitive.cdx.json'
 $licenseReview = Require-File 'licenses\SBOM\native-license-review.json'
@@ -71,6 +106,8 @@ if ($native.bomFormat -ne 'CycloneDX' -or @($native.components).Count -lt 5) {
 $artiMetadataDigest = Get-CanonicalTextSha256 $artiMetadataFile
 $artiInventory = Get-Content -LiteralPath $artiLicenseInventoryFile -Raw | ConvertFrom-Json
 $lyrebirdInventory = Get-Content -LiteralPath $lyrebirdLicenseInventoryFile -Raw | ConvertFrom-Json
+Test-LicenseInventoryFiles $artiInventory 'Arti'
+Test-LicenseInventoryFiles $lyrebirdInventory 'Lyrebird'
 if (@($artiInventory).Count -lt 1 -or @($lyrebirdInventory).Count -lt 1) {
     throw 'Arti or Lyrebird transitive license inventory is empty.'
 }
