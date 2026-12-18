@@ -63,7 +63,7 @@ function Copy-LicenseFiles([string]$SourceDirectory, [string]$DestinationDirecto
         Get-ChildItem -LiteralPath $SourceDirectory -File
     }
     foreach ($item in $items) {
-        if ($item.Name -match '^(LICENSE|COPYING|NOTICE)([-_.].*)?$') {
+        if ($item.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$') {
             $relative = $item.FullName.Substring($SourceDirectory.Length).TrimStart('\')
             $destination = Join-Path $DestinationDirectory $relative
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
@@ -350,7 +350,7 @@ try {
                 throw "Go module source directory is unavailable: $modulePath@$moduleVersion"
             }
             $licenseFiles = @(Get-ChildItem -LiteralPath $moduleDir -File -Recurse |
-                Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE)([-_.].*)?$' })
+                Where-Object { $$_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT)([-_.].*)?$' })
             $copiedFiles = @()
             if ($licenseFiles.Count -gt 0) {
                 $moduleIndex++
