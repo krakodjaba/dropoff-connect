@@ -18,6 +18,8 @@ The workflow requires all of the following:
 8. Unit tests, Release packaging, native binary integrity, APK signature and certificate fingerprint checks pass.
 9. Release assets upload successfully to a draft GitHub Release. Only then is the Release published.
 
+The first signed prerelease is intended for early device testing. Device acceptance and packet-capture testing are explicitly deferred and are not release gates for this prerelease. This does not authorize describing the application as production-validated or generally available. A later stable/public release must complete device acceptance, packet-capture, privacy and operational testing.
+
 The production workflow does not run for pull requests. The Debug CI workflow runs on pushes to `main` and manual dispatches on `main`; it intentionally has no pull-request trigger because the configured Windows runner is persistent. It also does not run on version tags.
 
 ## One-time GitHub configuration
@@ -98,7 +100,7 @@ Do not run `setup-release-signing.ps1` if the production key already exists: tha
 
 1. Merge the reviewed release changes into `main`.
 2. Confirm all CI checks are green on the exact intended commit.
-3. Confirm device acceptance, packet-capture checks and privacy review are complete.
+3. For an early signed prerelease, device acceptance and packet-capture checks may remain deferred. Do not describe that prerelease as generally available or production-validated.
 4. Confirm the SBOM, native dependency inventory, upstream license texts/notices and human approval document are complete.
 5. Update Gradle `versionName` (and `versionCode` as required), merge that change, and wait for CI.
 6. Create the tag on the exact current `main` commit. Example only:
@@ -132,6 +134,6 @@ The workflow creates a draft Release, uploads all assets, and publishes it only 
 
 ## Current release blockers
 
-The repository's license documentation currently marks binary redistribution as **BLOCKED**. The workflow must remain blocked until the complete native/transitive SBOM, license review, Arti/Lyrebird upstream license texts and a human-reviewed `licenses/RELEASE_APPROVED.md` are present. Do not fabricate these files to make the workflow green.
+The repository's license documentation currently marks binary redistribution as **BLOCKED**. Device acceptance is not a blocker for the first signed prerelease, but the workflow must remain blocked until the complete native/transitive SBOM, license review, Arti/Lyrebird upstream license texts and a human-reviewed `licenses/RELEASE_APPROVED.md` are present. Do not fabricate these files to make the workflow green.
 
 No production tag or GitHub Release is created by this setup change.
