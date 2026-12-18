@@ -57,6 +57,8 @@ Native SBOM SHA-256: <64 lowercase hex characters>
 Gradle SBOM SHA-256: <64 lowercase hex characters>
 Arti license inventory SHA-256: <64 lowercase hex characters>
 Lyrebird license inventory SHA-256: <64 lowercase hex characters>
+Gradle runtime license inventory SHA-256: <64 lowercase hex characters>
+Gradle artifacts without embedded license files: <exact integer from generated inventory>
 Xray-core exact MPL source attached to release: yes
 ```
 
