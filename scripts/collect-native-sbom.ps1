@@ -43,6 +43,18 @@ function Get-Sha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
+function Get-CanonicalTextSha256([string]$Path) {
+    $content = Get-Content -LiteralPath $Path -Raw
+    $content = $content.TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n")
+    $bytes = [Text.Encoding]::UTF8.GetBytes($content)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        return ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+}
+
 function Copy-LicenseFiles([string]$SourceDirectory, [string]$DestinationDirectory, [switch]$Recurse) {
     New-Item -ItemType Directory -Force -Path $DestinationDirectory | Out-Null
     $items = if ($Recurse) {
@@ -489,7 +501,7 @@ $licenseReview = [ordered]@{
     schemaVersion = 1
     generatedAtUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
     status = 'pending-human-review'
-    nativeSbomSha256 = Get-Sha256 $nativeBomPath
+    nativeSbomSha256 = Get-CanonicalTextSha256 $nativeBomPath
     componentCount = @($nativeBom.components).Count
     unknownLicenseCount = $unknownLicenseCount
     unapprovedLicenseCount = $null
