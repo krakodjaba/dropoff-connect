@@ -31,7 +31,9 @@ jobs:
               throw "Required command '$name' is not installed for the runner service account."
             }
           }
-          java -version
+          $javaVersion = (& java -version 2>&1 | Out-String)
+          Write-Host $javaVersion
+          if ($javaVersion -notmatch 'version "21\.') { throw 'JDK 21 is required for Gradle SBOM generation.' }
           adb version
           cargo --version
           rustc --version
