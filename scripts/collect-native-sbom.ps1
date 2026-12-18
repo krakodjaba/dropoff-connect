@@ -390,15 +390,19 @@ $oldGoArch = $env:GOARCH
 $oldCgo = $env:CGO_ENABLED
 $oldGoBin = $env:GOBIN
 $oldGoPath = $env:GOPATH
+$oldGoModCache = $env:GOMODCACHE
+$oldGoCache = $env:GOCACHE
 $oldGoToolchain = $env:GOTOOLCHAIN
 try {
     $env:GOOS = 'windows'
     $env:GOARCH = 'amd64'
     $env:CGO_ENABLED = '0'
     $env:GOBIN = $goBin
-    $env:GOPATH = Join-Path $root '.build\gopath'
+    $env:GOPATH = Join-Path $tempRoot 'gopath'
+    $env:GOMODCACHE = Join-Path $tempRoot 'go-mod-cache'
+    $env:GOCACHE = Join-Path $tempRoot 'go-cache'
     $env:GOTOOLCHAIN = 'local'
-    New-Item -ItemType Directory -Force -Path $env:GOPATH | Out-Null
+    New-Item -ItemType Directory -Force -Path $env:GOPATH, $env:GOMODCACHE, $env:GOCACHE | Out-Null
     Invoke-Checked $goExe @('install', "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$cyclonedxGoModVersion") 'Unable to install pinned cyclonedx-gomod'
 } finally {
     $env:GOOS = $oldGoOs
@@ -406,6 +410,8 @@ try {
     $env:CGO_ENABLED = $oldCgo
     $env:GOBIN = $oldGoBin
     $env:GOPATH = $oldGoPath
+    $env:GOMODCACHE = $oldGoModCache
+    $env:GOCACHE = $oldGoCache
     $env:GOTOOLCHAIN = $oldGoToolchain
 }
 $cyclonedxGoMod = Join-Path $goBin 'cyclonedx-gomod.exe'
@@ -451,9 +457,9 @@ try {
     $env:CGO_ENABLED = '1'
     # Match build-pt-android.ps1 exactly: it clears GOFLAGS for the shipped binary.
     $env:GOFLAGS = ''
-    $env:GOMODCACHE = Join-Path $root '.build\go-mod-cache'
-    $env:GOCACHE = Join-Path $root '.build\go-cache'
-    $env:GOPATH = Join-Path $root '.build\gopath'
+    $env:GOMODCACHE = Join-Path $tempRoot 'go-mod-cache'
+    $env:GOCACHE = Join-Path $tempRoot 'go-cache'
+    $env:GOPATH = Join-Path $tempRoot 'gopath'
     $env:GOBIN = $goBin
     $env:GOTOOLCHAIN = 'local'
     New-Item -ItemType Directory -Force -Path $env:GOMODCACHE, $env:GOCACHE, $env:GOPATH | Out-Null
