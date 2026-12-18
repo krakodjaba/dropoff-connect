@@ -84,16 +84,26 @@ $sourceReady = $false
 if (Test-Path $SourceRoot) {
     $markerText = if (Test-Path $SourceMarker) { (Get-Content $SourceMarker -Raw).Trim() } else { '' }
     $hasProjectFiles = (Test-Path (Join-Path $SourceRoot 'go.mod')) -and (Test-Path (Join-Path $SourceRoot 'cmd\lyrebird'))
-    if ($hasProjectFiles -and ($markerText -in @("tor-project-tag=$LyrebirdVersion", "operator-supplied-archive-tag=$LyrebirdVersion"))) {
-        $sourceReady = $true
-    } else {
+    $hasGit = Test-Path (Join-Path $SourceRoot '.git')
+    if ($hasProjectFiles -and $markerText -eq "tor-project-commit=$LyrebirdExpectedCommit") {
+        if ($hasGit) {
+            $cachedCommit = (& git -C $SourceRoot rev-parse HEAD 2>$null | Out-String).Trim()
+            $sourceReady = ($LASTEXITCODE -eq 0 -and $cachedCommit -eq $LyrebirdExpectedCommit)
+        } else {
+            # Official archive URLs are pinned to the immutable commit SHA.
+            $sourceReady = $true
+        }
+    } elseif ($hasGit -and $hasProjectFiles) {
         $existingTag = (& git -C $SourceRoot describe --tags --exact-match 2>$null | Out-String).Trim()
-        if ($LASTEXITCODE -eq 0 -and $existingTag -eq $LyrebirdVersion -and $hasProjectFiles) {
-            "tor-project-tag=$LyrebirdVersion" | Set-Content -Path $SourceMarker -Encoding ASCII
+        $existingCommit = (& git -C $SourceRoot rev-parse HEAD 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $existingTag -eq $LyrebirdVersion -and $existingCommit -eq $LyrebirdExpectedCommit) {
+            "tor-project-commit=$LyrebirdExpectedCommit" | Set-Content -Path $SourceMarker -Encoding ASCII
             $sourceReady = $true
         } else {
             Remove-Item -Recurse -Force $SourceRoot
         }
+    } else {
+        Remove-Item -Recurse -Force $SourceRoot
     }
 }
 
