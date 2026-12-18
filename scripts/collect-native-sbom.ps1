@@ -874,6 +874,7 @@ $nativeBom = [ordered]@{
             version = $appVersion
             'bom-ref' = "pkg:generic/digital.dropoff.mobile-native-runtime@$appVersion"
             purl = "pkg:generic/digital.dropoff.mobile-native-runtime@$appVersion"
+            licenses = @(@{ license = @{ id = 'Apache-2.0' } })
         }
         properties = @(
             @{ name = 'dropoff:arti-version'; value = $artiVersion },
