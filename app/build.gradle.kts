@@ -230,7 +230,8 @@ val generateOpenSourceLicenses = tasks.register<Copy>("generateOpenSourceLicense
             "**/LICENSE*", "**/license*", "**/NOTICE*", "**/notice*",
             "**/COPYING*", "**/copying*", "**/UNLICENSE*", "**/unlicense*",
             "**/COPYRIGHT*", "**/copyright*",
-            "**/AL2.0", "**/LGPL2.1", "**/DEPENDENCIES"
+            "**/AL2.0", "**/al2.0", "**/LGPL2.1", "**/lgpl2.1",
+            "**/DEPENDENCIES", "**/dependencies"
         )
         into("licenses/third-party")
     }
