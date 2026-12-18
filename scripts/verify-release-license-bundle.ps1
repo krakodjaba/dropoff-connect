@@ -136,11 +136,18 @@ if ($lyrebirdMissingLicenseFiles.Count -gt 0) {
 }
 $nativeProperties = @($native.metadata.properties)
 $expectedLyrebirdCommit = '0332f937b7406783ce894a9e2d300333a82b4790'
-$lyrebirdCommitProperties = @($nativeProperties | Where-Object {
-    $_.name -in @('dropoff:upstream-commit', 'dropoff:lyrebird-expected-commit') -and
-    [string]$_.value -eq $expectedLyrebirdCommit
+$lyrebirdExpectedCommitProperties = @($nativeProperties | Where-Object {
+    $_.name -eq 'dropoff:lyrebird-expected-commit' -and [string]$_.value -eq $expectedLyrebirdCommit
 })
-if ($lyrebirdCommitProperties.Count -ne 2) {
+$lyrebirdRuntimeComponent = @($native.components | Where-Object {
+    [string]$_.purl -eq 'pkg:generic/lyrebird-android@0.10.1'
+})
+$lyrebirdCommitProperties = @($lyrebirdRuntimeComponent[0].properties | Where-Object {
+    $_.name -eq 'dropoff:upstream-commit' -and [string]$_.value -eq $expectedLyrebirdCommit
+})
+if ($lyrebirdExpectedCommitProperties.Count -ne 1 -or
+    $lyrebirdRuntimeComponent.Count -ne 1 -or
+    $lyrebirdCommitProperties.Count -ne 1) {
     throw 'Native SBOM does not prove the pinned Lyrebird 0.10.1 source commit.'
 }
 $expectedInventoryDigests = @(
