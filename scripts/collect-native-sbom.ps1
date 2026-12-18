@@ -166,10 +166,6 @@ $artiMetadata = Get-Content -LiteralPath $artiMetadataPath -Raw | ConvertFrom-Js
 if (-not $artiMetadata.resolve -or @($artiMetadata.resolve.nodes).Count -lt 1) {
     throw 'Arti Cargo metadata has no resolved dependency graph.'
 }
-
-if (-not $artiMetadata.resolve -or @($artiMetadata.resolve.nodes).Count -lt 1) {
-    throw 'Arti Cargo metadata has no resolved dependency graph.'
-}
 $artiPackagesById = @{}
 foreach ($package in $artiMetadata.packages) { $artiPackagesById[[string]$package.id] = $package }
 $artiResolvedPackageIds = @($artiMetadata.resolve.nodes | ForEach-Object { [string]$_.id } | Sort-Object -Unique)
