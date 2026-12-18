@@ -231,7 +231,9 @@ val generateOpenSourceLicenses = tasks.register<Copy>("generateOpenSourceLicense
             "**/COPYING*", "**/copying*", "**/UNLICENSE*", "**/unlicense*",
             "**/COPYRIGHT*", "**/copyright*",
             "**/AL2.0", "**/al2.0", "**/LGPL2.1", "**/lgpl2.1",
-            "**/DEPENDENCIES", "**/dependencies"
+            "**/DEPENDENCIES", "**/dependencies",
+            "**/THIRD-PARTY-NOTICES*", "**/THIRD_PARTY_NOTICES*",
+            "**/THIRD-PARTY-LICENSES*", "**/THIRD_PARTY_LICENSES*", "**/PATENTS"
         )
         into("licenses/third-party")
     }
@@ -359,6 +361,11 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                             leaf.startsWith("COPYING") ||
                             leaf.startsWith("UNLICENSE") ||
                             leaf.startsWith("COPYRIGHT") ||
+                            leaf.startsWith("THIRD-PARTY-NOTICES") ||
+                            leaf.startsWith("THIRD_PARTY_NOTICES") ||
+                            leaf.startsWith("THIRD-PARTY-LICENSES") ||
+                            leaf.startsWith("THIRD_PARTY_LICENSES") ||
+                            leaf == "PATENTS" ||
                             leaf == "AL2.0" ||
                             leaf == "LGPL2.1" ||
                             leaf == "DEPENDENCIES"
