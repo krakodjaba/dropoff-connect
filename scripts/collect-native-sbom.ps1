@@ -224,7 +224,9 @@ foreach ($packageId in $artiResolvedPackageIds) {
         files = $copiedLicenseFiles
     }
 }
-$artiLicenseInventory | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'arti-crate-license-inventory.json') -Encoding UTF8
+$artiLicenseInventoryPath = Join-Path $OutputDirectory 'arti-crate-license-inventory.json'
+$artiLicenseInventory | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $artiLicenseInventoryPath -Encoding UTF8
+$artiLicenseInventorySha256 = Get-CanonicalTextSha256 $artiLicenseInventoryPath
 $artiCargoMetadataCanonical = Get-CanonicalTextSha256 $artiMetadataPath
 
 $artiLicenseOutput = Join-Path $OutputDirectory 'upstream-licenses\arti-2.9.0'
@@ -372,7 +374,9 @@ try {
                 files = $copiedFiles
             }
         }
-        $moduleLicenseInventory | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'lyrebird-module-license-inventory.json') -Encoding UTF8
+        $lyrebirdLicenseInventoryPath = Join-Path $OutputDirectory 'lyrebird-module-license-inventory.json'
+$moduleLicenseInventory | ConvertTo-Json -Depth 50 | Set-Content -LiteralPath $lyrebirdLicenseInventoryPath -Encoding UTF8
+$lyrebirdLicenseInventorySha256 = Get-CanonicalTextSha256 $lyrebirdLicenseInventoryPath
 
         Invoke-Checked $cyclonedxGoMod @(
             'app', '-licenses', '-json', '-output', $lyrebirdBom,
@@ -708,7 +712,10 @@ $nativeBom = [ordered]@{
             @{ name = 'dropoff:arti-target'; value = $artiTarget },
             @{ name = 'dropoff:arti-features'; value = $artiFeatures },
             @{ name = 'dropoff:arti-cargo-lock-sha256'; value = $artiLockSha256 },
+            @{ name = 'dropoff:arti-cargo-metadata-sha256'; value = $artiCargoMetadataCanonical },
+            @{ name = 'dropoff:arti-license-inventory-sha256'; value = $artiLicenseInventorySha256 },
             @{ name = 'dropoff:lyrebird-version'; value = $lyrebirdVersion },
+            @{ name = 'dropoff:lyrebird-license-inventory-sha256'; value = $lyrebirdLicenseInventorySha256 },
             @{ name = 'dropoff:lyrebird-commit'; value = $lyrebirdCommit },
             @{ name = 'dropoff:lyrebird-go-sum-sha256'; value = $lyrebirdGoSumSha256 },
             @{ name = 'dropoff:libxray-version'; value = $libXrayVersion },
@@ -779,7 +786,11 @@ Copy-LicenseFiles -SourceDirectory $lyrebirdRoot -DestinationDirectory $repoLyre
     "Arti target: $artiTarget"
     "Arti features: $artiFeatures"
     "Arti Cargo.lock SHA-256: $artiLockSha256"
+    "Arti Cargo metadata SHA-256: $artiCargoMetadataCanonical"
+    "Arti license inventory SHA-256: $artiLicenseInventorySha256"
+    "Arti resolved crate count: $($artiLicenseInventory.Count)"
     "Lyrebird version: $lyrebirdVersion"
+    "Lyrebird license inventory SHA-256: $lyrebirdLicenseInventorySha256"
     "Lyrebird source commit: $lyrebirdCommit"
     "Lyrebird go.sum SHA-256: $lyrebirdGoSumSha256"
     "libXray version: $libXrayVersion"
