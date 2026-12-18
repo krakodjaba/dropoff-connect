@@ -49,7 +49,7 @@ try {
     $keystoreBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($KeystorePath))
 
     function Set-RepositorySecret([string]$Name, [string]$Value) {
-        $Value | & $gh.Source secret set $Name --repo $Repository
+        $Value | & $gh.Source secret set $Name --env production --repo $Repository
         if ($LASTEXITCODE -ne 0) { throw "GitHub CLI failed to set repository secret: $Name" }
         Write-Host "Configured GitHub Actions secret: $Name" -ForegroundColor Green
     }
