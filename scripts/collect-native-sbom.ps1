@@ -454,7 +454,26 @@ foreach ($component in $components) {
         $component | Add-Member -NotePropertyName 'bom-ref' -NotePropertyValue $ref -Force
     }
     if ($uniqueComponents.ContainsKey($ref)) {
-        throw "Duplicate bom-ref in native inventory: $ref"
+        # The same Go module can be reported by more than one native binary.
+        # Deduplicate identical identity/license data, but fail if two sources
+        # disagree about the same bom-ref.
+        $existing = $uniqueComponents[$ref]
+        $existingIdentity = [ordered]@{
+            name = [string]$existing.name
+            version = [string]$existing.version
+            purl = [string]$existing.purl
+            licenses = ConvertTo-Json -InputObject @($existing.licenses) -Depth 30 -Compress
+        } | ConvertTo-Json -Depth 30 -Compress
+        $newIdentity = [ordered]@{
+            name = [string]$component.name
+            version = [string]$component.version
+            purl = [string]$component.purl
+            licenses = ConvertTo-Json -InputObject @($component.licenses) -Depth 30 -Compress
+        } | ConvertTo-Json -Depth 30 -Compress
+        if ($existingIdentity -ne $newIdentity) {
+            throw "Conflicting duplicate bom-ref in native inventory: $ref"
+        }
+        continue
     }
     $uniqueComponents[$ref] = $component
 }
