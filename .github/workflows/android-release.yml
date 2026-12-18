@@ -149,7 +149,7 @@ jobs:
           Copy-Item $apk $releaseApk
           $releaseApkHash = (Get-FileHash -LiteralPath $releaseApk -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-connect-release.apk"
-          Copy-Item '.\app\build\reports\cyclonedx\bom.json' (Join-Path $out 'gradle-runtime.cdx.json')
+          Copy-Item '.\licenses\SBOM\gradle-runtime.cdx.json' (Join-Path $out 'gradle-runtime.cdx.json')
           Copy-Item '.\licenses\SBOM\native-transitive.cdx.json' (Join-Path $out 'native-transitive.cdx.json')
           Copy-Item '.\docs\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
           Copy-Item '.\LICENSE' (Join-Path $out 'DROP-OFF-LICENSE-Apache-2.0.txt')
