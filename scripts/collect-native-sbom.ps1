@@ -124,7 +124,12 @@ foreach ($name in $generatedNames) {
 Get-ChildItem -LiteralPath $OutputDirectory -Filter 'libxray-*.cdx.json' -File -ErrorAction SilentlyContinue |
     Remove-Item -Force
 $upstreamLicenseRoot = Join-Path $OutputDirectory 'upstream-licenses'
-if (Test-Path $upstreamLicenseRoot) { Remove-Item -LiteralPath $upstreamLicenseRoot -Recurse -Force }
+foreach ($nativeLicenseSubdirectory in @('arti-dependencies', 'lyrebird-dependencies', 'libxray-aar')) {
+    $nativeLicensePath = Join-Path $upstreamLicenseRoot $nativeLicenseSubdirectory
+    if (Test-Path $nativeLicensePath) {
+        Remove-Item -LiteralPath $nativeLicensePath -Recurse -Force
+    }
+}
 foreach ($generatedLicenseDir in @(
     (Join-Path $root 'licenses\arti-2.9.0'),
     (Join-Path $root 'licenses\lyrebird-0.10.1')
