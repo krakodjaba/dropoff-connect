@@ -1,8 +1,9 @@
 # Third-party license bundle status
 
-**Binary redistribution status: BLOCKED.**
+**Binary redistribution status: BLOCKED pending generated inventory and human review.**
 
-These files currently preserve:
+## Existing source pins
+
 - `libXray-MIT.txt` — upstream MIT license text for the libXray wrapper.
 - `Xray-core-MPL-2.0.txt` — MPL-2.0 license text for Xray-core.
 - `SBOM/native-direct-components.cdx.json` — manually curated direct-component inventory only.
@@ -10,24 +11,29 @@ These files currently preserve:
 
 The root `LICENSE` applies only to first-party DROP//OFF files. It does not relicense third-party components.
 
-## Missing before binary distribution
+## Native inventory workflow
 
-1. Arti 2.9.0 upstream `LICENSE-APACHE` (and preserve `LICENSE-MIT` as applicable) from the exact source release.
-2. Lyrebird 0.10.1 upstream license files from the exact source tag. pkg.go.dev reports a BSD-2-Clause block attributed to The Tor Project and a BSD-3-Clause block attributed to The Go Authors in the module tree; preserve both applicable notices from the exact release source.
-3. Resolved Cargo dependency graph for the exact Arti feature set. `scripts/build-arti-android.ps1` now exports `.build/native/arti-cargo-metadata.json`; verify whether optional LGPL-3.0-only crates `equix` / `hashx` are linked into the shipped executable.
-4. Resolved Lyrebird Go module graph and license texts/notices for every shipped dependency. `scripts/build-pt-android.ps1` now exports `.build/native/lyrebird-go-modules.jsonstream` and `.build/native/lyrebird-go-module-graph.txt`.
-5. Inventory of native code embedded in `libXray.aar`, including Xray-core and any other bundled modules.
-6. Complete Gradle runtime SBOM, plus reconciliation of missing license metadata.
-7. Human-reviewed `SBOM/native-transitive.cdx.json`, `SBOM/native-license-review.json` and `RELEASE_APPROVED.md`.
+Run **Actions → Native SBOM and License Inventory → Run workflow** on `main`. The workflow:
 
-The tag workflow intentionally fails until the above materials are complete. Do not create the approval file merely to make CI pass.
+1. Resolves Arti 2.9.0 for the exact Android target and feature set with a pinned CycloneDX Cargo generator.
+2. Resolves the Lyrebird 0.10.1 Android/arm64 application graph and captures the immutable official Tor Project source commit.
+3. Verifies and inspects the exact pinned libXray AAR, inventories every embedded native object, and uses Go build metadata where available.
+4. Produces an aggregate native CycloneDX document, preserves per-component license evidence, and stages exact upstream license texts for review.
 
-## Xray-core MPL-2.0
+The workflow is analysis-only: it does not replace the pinned runtime binaries or modify the app's runtime behavior. Its generated artifacts must be reviewed and then committed to the repository. Do not copy a generated report into the release tree and mark it approved without inspecting its source evidence.
 
-The release workflow downloads source from the pinned commit in `xray-core-source.commit`, validates that its LICENSE is MPL-2.0, and attaches the exact source archive to the GitHub Release. This workflow has not yet been exercised against a published tag. The first release must verify the attached source archive and link to it in release notes.
+## Mandatory human review
 
-## Packaging and app UI
+- For Arti, verify the actual feature-resolved crate graph. The package-level `Apache-2.0 OR MIT` expression does not establish that every crate uses the same license. Specifically investigate whether optional LGPL-3.0-only crates such as `equix` or `hashx` occur in the resolved graph and whether they are linked into the shipped executable.
+- For Lyrebird, review every Go module and its license evidence against the exact module source. Preserve Tor Project BSD-2-Clause and Go Authors BSD-3-Clause notices where applicable; do not infer a single license for the whole module tree.
+- For libXray, inspect every AAR native payload. The wrapper's MIT license does not replace Xray-core's MPL-2.0 requirements. Keep the exact pinned Xray-core source archive available to recipients.
+- For every component with missing/ambiguous evidence, establish source provenance and applicable license text. Unknown components must not be silently treated as permissive.
+- Verify that all required license texts and notices are present in the in-app open-source license assets and the external notices bundle.
 
-The Android Gradle packaging currently excludes `META-INF/LICENSE*` and `META-INF/NOTICE*`. Therefore the final app must expose all required notices through an in-app “Open Source Licenses” screen or a license asset bundle distributed with the APK. An in-app “Открытые лицензии” viewer is now implemented and reads license assets packaged into the APK. It currently exposes only the texts already present; Arti/Lyrebird and transitive notices remain missing, so the viewer does not make the bundle complete.
+The generated `SBOM/native-license-review.json` deliberately starts with `status: pending-human-review`. The release verifier accepts declared licenses or detected license evidence as inventory input, but still requires the review report to be explicitly approved with zero unknown/unapproved components and a separate human-reviewed `RELEASE_APPROVED.md`.
 
-See `docs/THIRD_PARTY_NOTICES.md` and `docs/PUBLICATION_CHECKLIST.md`.
+## Release policy
+
+Device acceptance and packet-capture testing are deferred for the first signed early-testing prerelease. This does not waive native SBOM or license compliance. No signed prerelease is authorized until the inventory, license texts/notices and human review are complete.
+
+See `docs/THIRD_PARTY_NOTICES.md` and `docs/PRODUCTION_RELEASE.md`.
