@@ -122,7 +122,8 @@ if ($gradle.bomFormat -ne 'CycloneDX' -or @($gradle.components).Count -lt 1) {
     throw 'Gradle CycloneDX SBOM is missing, invalid, or empty.'
 }
 $gradleUnknown = @($gradle.components | Where-Object {
-    $licenses = @($_.licenses)
+    $licenseProperty = $_.PSObject.Properties['licenses']
+    $licenses = if ($licenseProperty) { @($licenseProperty.Value) } else { @() }
     $licenses.Count -eq 0 -or (Test-UnresolvedLicenseEntries $licenses)
 })
 if ($gradleUnknown.Count -gt 0) {
