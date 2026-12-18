@@ -115,15 +115,18 @@ if (-not $sourceReady) {
         & git -c http.version=HTTP/1.1 -c http.maxRequests=2 clone --depth 1 --single-branch --branch $LyrebirdVersion $LyrebirdRepo $cloneTemp
         if ($LASTEXITCODE -eq 0) {
             $candidateTag = (& git -C $cloneTemp describe --tags --exact-match 2>$null | Out-String).Trim()
+            $candidateCommit = (& git -C $cloneTemp rev-parse HEAD 2>$null | Out-String).Trim()
             $candidateFiles = (Test-Path (Join-Path $cloneTemp 'go.mod')) -and (Test-Path (Join-Path $cloneTemp 'cmd\lyrebird'))
-            if ($candidateTag -eq $LyrebirdVersion -and $candidateFiles) {
+            if ($candidateTag -eq $LyrebirdVersion -and
+                $candidateCommit -eq $LyrebirdExpectedCommit -and
+                $candidateFiles) {
                 Move-Item -LiteralPath $cloneTemp -Destination $SourceRoot
-                "tor-project-tag=$LyrebirdVersion" | Set-Content -Path $SourceMarker -Encoding ASCII
+                "tor-project-commit=$LyrebirdExpectedCommit" | Set-Content -Path $SourceMarker -Encoding ASCII
                 $sourceReady = $true
                 break
             }
             if (Test-Path $cloneTemp) { Remove-Item -Recurse -Force $cloneTemp }
-            throw "Git clone returned success but Lyrebird tag/source validation failed (tag='$candidateTag')."
+            throw "Git clone returned success but Lyrebird tag/source validation failed (tag='$candidateTag', commit='$candidateCommit', expected='$LyrebirdExpectedCommit')."
         }
         if (Test-Path $cloneTemp) { Remove-Item -Recurse -Force $cloneTemp }
         if ($attempt -lt 3) { Start-Sleep -Seconds (3 * $attempt) }
