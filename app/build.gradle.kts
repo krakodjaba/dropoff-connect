@@ -8,6 +8,14 @@ plugins {
     id("org.cyclonedx.bom")
 }
 
+// The published APK SBOM must describe exactly the Release runtime graph.
+// Keep test/build-only configurations out and fail if any runtime dependency cannot resolve.
+tasks.cyclonedxDirectBom {
+    includeConfigs = listOf("releaseRuntimeClasspath")
+    includeLicenseText = true
+    failOnUnresolvedDependencies = true
+}
+
 // Production signing is deliberately independent from Debug CI.
 // Release packaging is blocked below unless all secrets and the keystore file exist.
 val releaseStore = System.getenv("DROP_OFF_KEYSTORE")
