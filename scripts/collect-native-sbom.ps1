@@ -662,6 +662,9 @@ foreach ($nativeFile in $aarNativeFiles) {
                 throw "libXray native object $($nativeFile.Name) has Go build metadata inconsistent with shipped target: missing $expectedSetting."
             }
         }
+        if ($goInfo -notmatch "(?m)^\s*mod\s+\S+\s+$([regex]::Escape($libXrayVersion))(\s|$)") {
+            throw "libXray native object $($nativeFile.Name) does not attest main module version $libXrayVersion."
+        }
         $binaryBom = Join-Path $OutputDirectory ("libxray-" + $nativeFile.BaseName + '.cdx.json')
         Invoke-Checked $cyclonedxGoMod @(
             'bin', '-licenses', '-json', '-output', $binaryBom,
