@@ -14,6 +14,10 @@ $goVersion = '1.27.3'
 $goZipSha256 = 'f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff'
 $libXrayVersion = 'v26.11.9'
 $libXrayAarSha256 = '4ddb0608ffee6e642ab9cda056c37df0b420a6b1e2be7292de33a1a3f3ca7a9a'
+$gradleBuildFile = Get-Content -LiteralPath (Join-Path $root 'app\build.gradle.kts') -Raw
+$appVersionMatch = [regex]::Match($gradleBuildFile, 'versionName\s*=\s*"([^"]+)"')
+if (-not $appVersionMatch.Success) { throw 'Unable to read Android versionName for native SBOM metadata.' }
+$appVersion = $appVersionMatch.Groups[1].Value
 $toolRoot = Join-Path $root '.build\native-sbom-tools'
 $sourceRoot = Join-Path $root '.build\native-sbom-sources'
 $downloadRoot = Join-Path $root '.build\downloads'
@@ -243,7 +247,7 @@ try {
         }
         Invoke-Checked $cyclonedxGoMod @(
             'app', '-licenses', '-json', '-output', $lyrebirdBom,
-            '-main', './cmd/lyrebird', $lyrebirdRoot
+            '-output-version', '1.6', '-main', './cmd/lyrebird', $lyrebirdRoot
         ) 'cyclonedx-gomod failed for Lyrebird Android/arm64 application'
     } finally {
         Pop-Location
@@ -287,7 +291,7 @@ foreach ($nativeFile in $aarNativeFiles) {
         $binaryBom = Join-Path $OutputDirectory ("libxray-" + $nativeFile.BaseName + '.cdx.json')
         Invoke-Checked $cyclonedxGoMod @(
             'bin', '-licenses', '-json', '-output', $binaryBom,
-            '-version', $libXrayVersion, $nativeFile.FullName
+            '-output-version', '1.6', '-version', $libXrayVersion, $nativeFile.FullName
         ) "cyclonedx-gomod could not inspect $($nativeFile.Name)"
         $binaryDocument = Get-Content -LiteralPath $binaryBom -Raw | ConvertFrom-Json
         $aarBomComponents += @($binaryDocument.components)
@@ -409,7 +413,7 @@ foreach ($ref in $uniqueDependencies.Keys) {
     $dependencyList += [pscustomobject]@{ ref = $ref; dependsOn = @($uniqueDependencies[$ref] | Sort-Object) }
 }
 $dependencyList += [pscustomobject]@{
-    ref = 'pkg:generic/digital.dropoff.mobile-native-runtime@0.4.0'
+    ref = "pkg:generic/digital.dropoff.mobile-native-runtime@$appVersion"
     dependsOn = @(
         "pkg:generic/arti-android@$artiVersion",
         "pkg:generic/lyrebird-android@$lyrebirdVersion",
@@ -510,6 +514,7 @@ Copy-LicenseFiles -SourceDirectory $lyrebirdRoot -DestinationDirectory $repoLyre
     "Lyrebird source commit: $lyrebirdCommit"
     "Lyrebird go.sum SHA-256: $lyrebirdGoSumSha256"
     "libXray version: $libXrayVersion"
+    "Android versionName: $appVersion"
     "libXray AAR SHA-256: $aarHash"
     "cargo-cyclonedx: $cargoCycloneDxVersion"
     "cyclonedx-gomod: $cyclonedxGoModVersion"
