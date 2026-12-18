@@ -320,6 +320,7 @@ if ($aarNativeFiles.Count -eq 0) { throw 'libXray AAR contains no native shared 
 
 $aarBomComponents = @()
 $aarBomDependencies = @()
+$aarNativeRefs = @()
 foreach ($nativeFile in $aarNativeFiles) {
     $goInfo = (& $goExe version -m $nativeFile.FullName 2>&1 | Out-String)
     $goInfoExit = $LASTEXITCODE
@@ -331,12 +332,30 @@ foreach ($nativeFile in $aarNativeFiles) {
             '-output-version', '1.6', '-version', $libXrayVersion, $nativeFile.FullName
         ) "cyclonedx-gomod could not inspect $($nativeFile.Name)"
         $binaryDocument = Get-Content -LiteralPath $binaryBom -Raw | ConvertFrom-Json
+        if ($binaryDocument.bomFormat -ne 'CycloneDX' -or
+            $binaryDocument.specVersion -ne '1.6' -or
+            -not $binaryDocument.metadata -or
+            -not $binaryDocument.metadata.component) {
+            throw "Go binary SBOM is invalid for $($nativeFile.Name)."
+        }
+        $binaryRootRef = [string]$binaryDocument.metadata.component.'bom-ref'
+        $nativeRootRef = "urn:dropoff:libxray:$($nativeFile.Name):$($nativeFile.BaseName)"
+        if ([string]::IsNullOrWhiteSpace($binaryRootRef)) {
+            throw "Go binary SBOM has no root bom-ref for $($nativeFile.Name)."
+        }
         $aarBomComponents += @($binaryDocument.components)
-        $aarBomDependencies += @($binaryDocument.dependencies)
+        foreach ($edge in @($binaryDocument.dependencies)) {
+            if ([string]$edge.ref -eq $binaryRootRef) {
+                $edge.ref = $nativeRootRef
+            }
+            $aarBomDependencies += $edge
+        }
     }
 
     $relative = $nativeFile.FullName.Substring($aarExtract.Length).TrimStart('\').Replace('\','/')
     $nativeType = if ($hasGoBuildInfo) { 'file' } else { 'library' }
+    $nativeRootRef = "urn:dropoff:libxray:$($nativeFile.Name):$($nativeFile.BaseName)"
+    $aarNativeRefs += $nativeRootRef
     $licenseScope = if ($hasGoBuildInfo) {
         'go-buildinfo-components-included-in-sbom'
     } else {
@@ -346,7 +365,7 @@ foreach ($nativeFile in $aarNativeFiles) {
         type = $nativeType
         name = $nativeFile.Name
         version = $libXrayVersion
-        'bom-ref' = "urn:dropoff:libxray:$($nativeFile.Name):$($nativeFile.BaseName)"
+        'bom-ref' = $nativeRootRef
         purl = "pkg:generic/libxray/$($nativeFile.BaseName)@$libXrayVersion"
         hashes = @(@{ alg = 'SHA-256'; content = (Get-Sha256 $nativeFile.FullName) })
         properties = @(
@@ -365,6 +384,10 @@ $aarBomComponents += [pscustomobject]@{
     hashes = @(@{ alg = 'SHA-256'; content = $aarHash })
     licenses = @(@{ license = @{ id = 'MIT' } })
     properties = @(@{ name = 'dropoff:license-scope'; value = 'libXray wrapper only; Xray-core is inventoried separately' })
+}
+$aarBomDependencies += [pscustomobject]@{
+    ref = "pkg:generic/libxray-aar@$libXrayVersion"
+    dependsOn = @($aarNativeRefs | Sort-Object -Unique)
 }
 
 $aarBomPath = Join-Path $OutputDirectory 'libxray-aar-native.cdx.json'
