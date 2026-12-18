@@ -363,7 +363,6 @@ foreach ($packageId in $artiResolvedPackageIds) {
         throw "Arti resolved graph references a missing package record: $packageId"
     }
     $package = $artiPackagesById[$packageId]
-    if ([string]$package.name -eq 'arti' -and [string]$package.version -eq $artiVersion) { continue }
     $packageDir = Split-Path -Parent ([string]$package.manifest_path)
     if (-not (Test-Path $packageDir -PathType Container)) {
         throw "Arti crate source directory is unavailable: $($package.name)@$($package.version)"
