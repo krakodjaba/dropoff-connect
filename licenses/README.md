@@ -54,6 +54,7 @@ Reviewer: <real reviewer identity>
 Unknown license count: 0
 Unapproved license count: 0
 Native SBOM SHA-256: <64 lowercase hex characters>
+Native license review SHA-256: <64 lowercase hex characters>
 Gradle SBOM SHA-256: <64 lowercase hex characters>
 Arti license inventory SHA-256: <64 lowercase hex characters>
 Lyrebird license inventory SHA-256: <64 lowercase hex characters>
