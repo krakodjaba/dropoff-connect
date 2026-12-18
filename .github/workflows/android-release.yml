@@ -94,7 +94,7 @@ jobs:
           DROP_OFF_KEYSTORE_BASE64: ${{ secrets.DROP_OFF_KEYSTORE_BASE64 }}
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($name in @('DROP_OFF_KEYSTORE_BASE64')) { if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) { throw "Missing production signing secret: $name" } }
+          if ([string]::IsNullOrWhiteSpace($env:DROP_OFF_KEYSTORE_BASE64)) { throw 'Missing production signing secret: DROP_OFF_KEYSTORE_BASE64' }
           $bytes = [Convert]::FromBase64String($env:DROP_OFF_KEYSTORE_BASE64)
           $keystore = Join-Path $env:RUNNER_TEMP 'dropoff-production-release.p12'
           [IO.File]::WriteAllBytes($keystore, $bytes)
@@ -122,7 +122,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $apk = '.\app\build\outputs\apk\release\app-release.apk'
           if (-not (Test-Path $apk)) { throw 'Signed Release APK is missing.' }
-          $buildTools = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Directory | Sort-Object { [version]($_.Name -replace '-.*
+          $buildTools = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Directory | Sort-Object { [version]($_.Name -replace '-.*$', '') } -Descending | Select-Object -First 1
           if (-not $buildTools) { throw 'Android Build Tools not found.' }
           $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
           $signature = (& $apksigner verify --verbose --print-certs $apk 2>&1 | Out-String)
@@ -132,7 +132,8 @@ jobs:
           $actualFingerprint = ($match.Groups[1].Value -replace ':', '').ToLowerInvariant()
           if ([string]::IsNullOrWhiteSpace($env:DROP_OFF_SIGNING_CERT_SHA256)) { throw 'Missing production signing secret: DROP_OFF_SIGNING_CERT_SHA256' }
           $expectedFingerprint = ($env:DROP_OFF_SIGNING_CERT_SHA256 -replace ':', '').ToLowerInvariant()
-          if ($expectedFingerprint -notmatch '^[0-9a-f]{64}          if ($actualFingerprint -ne $expectedFingerprint) {
+          if ($expectedFingerprint -notmatch '^[0-9a-f]{64}$') { throw 'DROP_OFF_SIGNING_CERT_SHA256 must contain exactly 64 hexadecimal characters.' }
+          if ($actualFingerprint -ne $expectedFingerprint) {
             throw "Signing certificate fingerprint mismatch. Expected=$expectedFingerprint Actual=$actualFingerprint"
           }
 
@@ -179,7 +180,7 @@ jobs:
             'X-GitHub-Api-Version' = '2022-11-28'
           }
           $body = @"
-          DROP//OFF Connect $($env:DROP_OFF_RELEASE_VERSION)
+          DROP//OFF Mobile $($env:DROP_OFF_RELEASE_VERSION)
 
           This release was built from reviewed main commit $($env:DROP_OFF_RELEASE_COMMIT).
           The APK is production-signed; its signer fingerprint is recorded in BUILD-MANIFEST.txt.
@@ -190,276 +191,6 @@ jobs:
           $payload = @{
             tag_name = $tag
             name = "DROP//OFF Connect $tag"
-            body = $body
-            draft = $true
-            prerelease = ($env:DROP_OFF_RELEASE_VERSION -match '-')
-          } | ConvertTo-Json -Depth 5
-          $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers -ContentType 'application/json' -Body $payload
-          $uploadBase = "https://uploads.github.com/repos/$repo/releases/$($release.id)/assets"
-          Get-ChildItem -LiteralPath '.\release-assets' -File | Sort-Object Name | ForEach-Object {
-            $name = [Uri]::EscapeDataString($_.Name)
-            $uri = '{0}?name={1}' -f $uploadBase, $name
-            Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/octet-stream' -InFile $_.FullName | Out-Null
-            Write-Host "Uploaded release asset: $($_.Name)"
-          }
-          $publishPayload = @{ draft = $false } | ConvertTo-Json
-          Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$repo/releases/$($release.id)" -Headers $headers -ContentType 'application/json' -Body $publishPayload | Out-Null
-          Write-Host "Published verified GitHub Release: $tag" -ForegroundColor Green
-
-      - name: Remove temporary signing material
-        if: always()
-        shell: powershell
-        run: |
-          if ($env:DROP_OFF_KEYSTORE -and (Test-Path -LiteralPath $env:DROP_OFF_KEYSTORE)) {
-            Remove-Item -LiteralPath $env:DROP_OFF_KEYSTORE -Force
-          }
-          Remove-Item Env:DROP_OFF_KEYSTORE_BASE64 -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_KEY_ALIAS -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_KEY_PASSWORD -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_SIGNING_CERT_SHA256 -ErrorAction SilentlyContinue
-) { throw 'DROP_OFF_SIGNING_CERT_SHA256 must contain exactly 64 hexadecimal characters.' }
-          if ($actualFingerprint -ne $expectedFingerprint) {
-            throw "Signing certificate fingerprint mismatch. Expected=$expectedFingerprint Actual=$actualFingerprint"
-          }
-
-          $out = Join-Path $PWD 'release-assets'
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $releaseApk = Join-Path $out 'dropoff-mobile-release.apk'
-          Copy-Item $apk $releaseApk
-          $releaseApkHash = (Get-FileHash -LiteralPath $releaseApk -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-mobile-release.apk"
-          Copy-Item '.\app\build\reports\cyclonedx-direct\bom.json' (Join-Path $out 'gradle-runtime.cdx.json')
-          Copy-Item '.\licenses\SBOM\native-transitive.cdx.json' (Join-Path $out 'native-transitive.cdx.json')
-          Copy-Item '.\docs\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
-          Copy-Item '.\LICENSE' (Join-Path $out 'DROP-OFF-LICENSE-Apache-2.0.txt')
-          $source = Join-Path $out 'dropoff-mobile-source.zip'
-          & git archive --format=zip "--output=$source" HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to create source archive for tagged commit.' }
-
-          @(
-            "Repository: $env:GITHUB_REPOSITORY"
-            "Tag: $env:GITHUB_REF_NAME"
-            "Version: $env:DROP_OFF_RELEASE_VERSION"
-            "Source commit: $env:DROP_OFF_RELEASE_COMMIT"
-            "Signing certificate SHA-256: $actualFingerprint"
-            "Workflow run: $env:GITHUB_RUN_ID"
-            "Built at UTC: $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))"
-          ) | Out-File -FilePath (Join-Path $out 'BUILD-MANIFEST.txt') -Encoding utf8
-
-          Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
-            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $($_.Name)"
-          } | Out-File -FilePath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
-
-      - name: Publish GitHub Release and upload verified assets
-        shell: powershell
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $tag = $env:GITHUB_REF_NAME
-          $repo = $env:GITHUB_REPOSITORY
-          $headers = @{
-            Authorization = "Bearer $env:GITHUB_TOKEN"
-            Accept = 'application/vnd.github+json'
-            'X-GitHub-Api-Version' = '2022-11-28'
-          }
-          $body = @"
-          DROP//OFF Connect $($env:DROP_OFF_RELEASE_VERSION)
-
-          This release was built from reviewed main commit $($env:DROP_OFF_RELEASE_COMMIT).
-          The APK is production-signed; its signer fingerprint is recorded in BUILD-MANIFEST.txt.
-          SHA-256 checksums, Gradle and native SBOMs, third-party notices, and the source archive are attached.
-
-          Xray-core MPL-2.0 corresponding source is attached as a separate source archive at the exact pinned upstream commit.
-          "@
-          $payload = @{
-            tag_name = $tag
-            name = $tag
-            body = $body
-            draft = $true
-            prerelease = ($env:DROP_OFF_RELEASE_VERSION -match '-')
-          } | ConvertTo-Json -Depth 5
-          $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers -ContentType 'application/json' -Body $payload
-          $uploadBase = "https://uploads.github.com/repos/$repo/releases/$($release.id)/assets"
-          Get-ChildItem -LiteralPath '.\release-assets' -File | Sort-Object Name | ForEach-Object {
-            $name = [Uri]::EscapeDataString($_.Name)
-            $uri = '{0}?name={1}' -f $uploadBase, $name
-            Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/octet-stream' -InFile $_.FullName | Out-Null
-            Write-Host "Uploaded release asset: $($_.Name)"
-          }
-          $publishPayload = @{ draft = $false } | ConvertTo-Json
-          Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$repo/releases/$($release.id)" -Headers $headers -ContentType 'application/json' -Body $publishPayload | Out-Null
-          Write-Host "Published verified GitHub Release: $tag" -ForegroundColor Green
-
-      - name: Remove temporary signing material
-        if: always()
-        shell: powershell
-        run: |
-          if ($env:DROP_OFF_KEYSTORE -and (Test-Path -LiteralPath $env:DROP_OFF_KEYSTORE)) {
-            Remove-Item -LiteralPath $env:DROP_OFF_KEYSTORE -Force
-          }
-          Remove-Item Env:DROP_OFF_KEYSTORE_BASE64 -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_KEY_ALIAS -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_KEY_PASSWORD -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_SIGNING_CERT_SHA256 -ErrorAction SilentlyContinue
-, '') } -Descending | Select-Object -First 1
-          if (-not $buildTools) { throw 'Android Build Tools not found.' }
-          $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
-          $signature = (& $apksigner verify --verbose --print-certs $apk 2>&1 | Out-String)
-          if ($LASTEXITCODE -ne 0) { throw "apksigner verification failed: $signature" }
-          $match = [regex]::Match($signature, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)')
-          if (-not $match.Success) { throw 'apksigner did not report a signer certificate SHA-256 fingerprint.' }
-          $actualFingerprint = ($match.Groups[1].Value -replace ':', '').ToLowerInvariant()
-          if ([string]::IsNullOrWhiteSpace($env:DROP_OFF_SIGNING_CERT_SHA256)) { throw 'Missing production signing secret: DROP_OFF_SIGNING_CERT_SHA256' }
-          $expectedFingerprint = ($env:DROP_OFF_SIGNING_CERT_SHA256 -replace ':', '').ToLowerInvariant()
-          if ($expectedFingerprint -notmatch '^[0-9a-f]{64}          if ($actualFingerprint -ne $expectedFingerprint) {
-            throw "Signing certificate fingerprint mismatch. Expected=$expectedFingerprint Actual=$actualFingerprint"
-          }
-
-          $out = Join-Path $PWD 'release-assets'
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $releaseApk = Join-Path $out 'dropoff-connect-release.apk'
-          Copy-Item $apk $releaseApk
-          $releaseApkHash = (Get-FileHash -LiteralPath $releaseApk -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-mobile-release.apk"
-          Copy-Item '.\app\build\reports\cyclonedx-direct\bom.json' (Join-Path $out 'gradle-runtime.cdx.json')
-          Copy-Item '.\licenses\SBOM\native-transitive.cdx.json' (Join-Path $out 'native-transitive.cdx.json')
-          Copy-Item '.\docs\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
-          Copy-Item '.\LICENSE' (Join-Path $out 'DROP-OFF-LICENSE-Apache-2.0.txt')
-          $source = Join-Path $out 'dropoff-connect-source.zip'
-          & git archive --format=zip "--output=$source" HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to create source archive for tagged commit.' }
-
-          @(
-            "Repository: $env:GITHUB_REPOSITORY"
-            "Tag: $env:GITHUB_REF_NAME"
-            "Version: $env:DROP_OFF_RELEASE_VERSION"
-            "Source commit: $env:DROP_OFF_RELEASE_COMMIT"
-            "Signing certificate SHA-256: $actualFingerprint"
-            "Workflow run: $env:GITHUB_RUN_ID"
-            "Built at UTC: $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))"
-          ) | Out-File -FilePath (Join-Path $out 'BUILD-MANIFEST.txt') -Encoding utf8
-
-          Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
-            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $($_.Name)"
-          } | Out-File -FilePath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
-
-      - name: Publish GitHub Release and upload verified assets
-        shell: powershell
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $tag = $env:GITHUB_REF_NAME
-          $repo = $env:GITHUB_REPOSITORY
-          $headers = @{
-            Authorization = "Bearer $env:GITHUB_TOKEN"
-            Accept = 'application/vnd.github+json'
-            'X-GitHub-Api-Version' = '2022-11-28'
-          }
-          $body = @"
-          DROP//OFF Connect $($env:DROP_OFF_RELEASE_VERSION)
-
-          This release was built from reviewed main commit $($env:DROP_OFF_RELEASE_COMMIT).
-          The APK is production-signed; its signer fingerprint is recorded in BUILD-MANIFEST.txt.
-          SHA-256 checksums, Gradle and native SBOMs, third-party notices, and the source archive are attached.
-
-          Xray-core MPL-2.0 corresponding source is attached as a separate source archive at the exact pinned upstream commit.
-          "@
-          $payload = @{
-            tag_name = $tag
-            name = "DROP//OFF Connect $tag"
-            body = $body
-            draft = $true
-            prerelease = ($env:DROP_OFF_RELEASE_VERSION -match '-')
-          } | ConvertTo-Json -Depth 5
-          $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers -ContentType 'application/json' -Body $payload
-          $uploadBase = "https://uploads.github.com/repos/$repo/releases/$($release.id)/assets"
-          Get-ChildItem -LiteralPath '.\release-assets' -File | Sort-Object Name | ForEach-Object {
-            $name = [Uri]::EscapeDataString($_.Name)
-            $uri = '{0}?name={1}' -f $uploadBase, $name
-            Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/octet-stream' -InFile $_.FullName | Out-Null
-            Write-Host "Uploaded release asset: $($_.Name)"
-          }
-          $publishPayload = @{ draft = $false } | ConvertTo-Json
-          Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$repo/releases/$($release.id)" -Headers $headers -ContentType 'application/json' -Body $publishPayload | Out-Null
-          Write-Host "Published verified GitHub Release: $tag" -ForegroundColor Green
-
-      - name: Remove temporary signing material
-        if: always()
-        shell: powershell
-        run: |
-          if ($env:DROP_OFF_KEYSTORE -and (Test-Path -LiteralPath $env:DROP_OFF_KEYSTORE)) {
-            Remove-Item -LiteralPath $env:DROP_OFF_KEYSTORE -Force
-          }
-          Remove-Item Env:DROP_OFF_KEYSTORE_BASE64 -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_KEY_ALIAS -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_KEY_PASSWORD -ErrorAction SilentlyContinue
-          Remove-Item Env:DROP_OFF_SIGNING_CERT_SHA256 -ErrorAction SilentlyContinue
-) { throw 'DROP_OFF_SIGNING_CERT_SHA256 must contain exactly 64 hexadecimal characters.' }
-          if ($actualFingerprint -ne $expectedFingerprint) {
-            throw "Signing certificate fingerprint mismatch. Expected=$expectedFingerprint Actual=$actualFingerprint"
-          }
-
-          $out = Join-Path $PWD 'release-assets'
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $releaseApk = Join-Path $out 'dropoff-mobile-release.apk'
-          Copy-Item $apk $releaseApk
-          $releaseApkHash = (Get-FileHash -LiteralPath $releaseApk -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-mobile-release.apk"
-          Copy-Item '.\app\build\reports\cyclonedx-direct\bom.json' (Join-Path $out 'gradle-runtime.cdx.json')
-          Copy-Item '.\licenses\SBOM\native-transitive.cdx.json' (Join-Path $out 'native-transitive.cdx.json')
-          Copy-Item '.\docs\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
-          Copy-Item '.\LICENSE' (Join-Path $out 'DROP-OFF-LICENSE-Apache-2.0.txt')
-          $source = Join-Path $out 'dropoff-mobile-source.zip'
-          & git archive --format=zip "--output=$source" HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to create source archive for tagged commit.' }
-
-          @(
-            "Repository: $env:GITHUB_REPOSITORY"
-            "Tag: $env:GITHUB_REF_NAME"
-            "Version: $env:DROP_OFF_RELEASE_VERSION"
-            "Source commit: $env:DROP_OFF_RELEASE_COMMIT"
-            "Signing certificate SHA-256: $actualFingerprint"
-            "Workflow run: $env:GITHUB_RUN_ID"
-            "Built at UTC: $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))"
-          ) | Out-File -FilePath (Join-Path $out 'BUILD-MANIFEST.txt') -Encoding utf8
-
-          Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
-            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $($_.Name)"
-          } | Out-File -FilePath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
-
-      - name: Publish GitHub Release and upload verified assets
-        shell: powershell
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $tag = $env:GITHUB_REF_NAME
-          $repo = $env:GITHUB_REPOSITORY
-          $headers = @{
-            Authorization = "Bearer $env:GITHUB_TOKEN"
-            Accept = 'application/vnd.github+json'
-            'X-GitHub-Api-Version' = '2022-11-28'
-          }
-          $body = @"
-          DROP//OFF Connect $($env:DROP_OFF_RELEASE_VERSION)
-
-          This release was built from reviewed main commit $($env:DROP_OFF_RELEASE_COMMIT).
-          The APK is production-signed; its signer fingerprint is recorded in BUILD-MANIFEST.txt.
-          SHA-256 checksums, Gradle and native SBOMs, third-party notices, and the source archive are attached.
-
-          Xray-core MPL-2.0 corresponding source is attached as a separate source archive at the exact pinned upstream commit.
-          "@
-          $payload = @{
-            tag_name = $tag
-            name = $tag
             body = $body
             draft = $true
             prerelease = ($env:DROP_OFF_RELEASE_VERSION -match '-')
