@@ -466,6 +466,43 @@ val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeInte
     description = "Verifies Arti and Lyrebird binaries in app-release.apk against pinned source Git blob IDs."
     dependsOn("assembleRelease")
     doLast {
+        val gradleLicenseInventoryFile = rootProject.file("licenses/SBOM/gradle-runtime-license-inventory.json")
+        check(gradleLicenseInventoryFile.isFile) {
+            "Gradle runtime license inventory is missing: ${gradleLicenseInventoryFile.absolutePath}"
+        }
+        val rawInventory = groovy.json.JsonSlurper().parse(gradleLicenseInventoryFile) as? List<*>
+            ?: error("Gradle runtime license inventory is not a JSON array.")
+        val expectedArtifacts = rawInventory.associate { rawEntry ->
+            val entry = rawEntry as? Map<*, *> ?: error("Invalid Gradle runtime inventory entry.")
+            val key = listOf("group", "name", "version", "classifier")
+                .joinToString("|") { field -> entry[field]?.toString() ?: "" }
+            val hash = entry["artifactSha256"]?.toString()
+                ?: error("Gradle runtime inventory entry has no artifact SHA-256: $key")
+            key to hash
+        }
+        check(expectedArtifacts.size == rawInventory.size) {
+            "Gradle runtime license inventory contains duplicate artifact identities."
+        }
+        val actualArtifacts = configurations.getByName("releaseRuntimeClasspath")
+            .resolvedConfiguration.resolvedArtifacts
+        val actualArtifactHashes = actualArtifacts.associate { artifact ->
+            val moduleId = artifact.moduleVersion.id
+            val group = moduleId.group.ifBlank { "local" }
+            val classifier = artifact.classifier ?: "default"
+            val key = listOf(group, artifact.name, moduleId.version, classifier).joinToString("|")
+            key to fileSha256(artifact.file)
+        }
+        check(actualArtifactHashes.size == actualArtifacts.size && actualArtifactHashes.keys == expectedArtifacts.keys) {
+            "Release runtime dependency graph changed after SBOM/license inventory generation."
+        }
+        expectedArtifacts.forEach { (key, expectedHash) ->
+            val actualHash = actualArtifactHashes[key]
+            check(actualHash == expectedHash) {
+                "Release runtime artifact hash differs from approved inventory for $key: expected $expectedHash, got $actualHash"
+            }
+        }
+        logger.lifecycle("Verified ${actualArtifactHashes.size} Release runtime artifacts against license inventory SHA-256 pins.")
+
         val apkFile = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
         check(apkFile.isFile) { "Release APK is missing: ${apkFile.absolutePath}" }
         ZipFile(apkFile).use { zip ->
