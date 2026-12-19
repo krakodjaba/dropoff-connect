@@ -277,6 +277,17 @@ if ($lyrebirdExpectedCommitProperties.Count -ne 1 -or
     $lyrebirdCommitProperties.Count -ne 1) {
     throw 'Native SBOM does not prove the pinned Lyrebird 0.10.1 source commit.'
 }
+
+$expectedArtiSourceCommit = '1feb307b60d84e6e87d5477728d2465b785e2f42'
+$artiSourceCommitProperties = @($nativeProperties | Where-Object {
+    $_.name -eq 'dropoff:arti-source-commit' -and [string]$_.value -eq $expectedArtiSourceCommit
+})
+$artiSourceArchiveHashProperties = @($nativeProperties | Where-Object {
+    $_.name -eq 'dropoff:arti-source-archive-sha256' -and [string]$_.value -match '^[0-9a-f]{64}$'
+})
+if ($artiSourceCommitProperties.Count -ne 1 -or $artiSourceArchiveHashProperties.Count -ne 1) {
+    throw 'Native SBOM does not prove the pinned Arti 2.9.0 source archive and license provenance.'
+}
 $expectedInventoryDigests = @(
     @{ name = 'dropoff:arti-cargo-metadata-sha256'; value = $artiMetadataDigest },
     @{ name = 'dropoff:arti-license-inventory-sha256'; value = (Get-CanonicalTextSha256 $artiLicenseInventoryFile) },

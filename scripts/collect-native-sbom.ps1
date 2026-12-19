@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
 $artiVersion = '2.9.0'
+$artiSourceCommit = '1feb307b60d84e6e87d5477728d2465b785e2f42'
 $artiTarget = 'aarch64-linux-android'
 $artiFeatures = 'tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite'
 $lyrebirdVersion = '0.10.1'
@@ -197,6 +198,54 @@ arti = { version = "$artiVersion", default-features = false, features = ["tokio"
         Where-Object { Test-Path (Join-Path $_.FullName 'Cargo.toml') } | Select-Object -First 1
 }
 if (-not $artiSource) { throw "Arti $artiVersion source was not found in the Cargo registry cache." }
+
+# The crates.io package omits the upstream root LICENSE files. Retrieve the exact
+# Tor Project release commit separately and verify its workspace version before
+# using its license texts as provenance for the root arti crate.
+$artiSourceArchive = Join-Path $downloadRoot "arti-$artiSourceCommit.zip"
+$artiUpstreamExtract = Join-Path $sourceRoot 'arti-upstream'
+if (-not (Test-Path -LiteralPath $artiSourceArchive -PathType Leaf)) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $artiArchiveUri = "https://gitlab.torproject.org/tpo/core/arti/-/archive/$artiSourceCommit/arti-$artiSourceCommit.zip"
+    Invoke-WebRequest -UseBasicParsing -Uri $artiArchiveUri -OutFile $artiSourceArchive
+}
+if (-not (Test-Path -LiteralPath $artiSourceArchive -PathType Leaf) -or
+    (Get-Item -LiteralPath $artiSourceArchive).Length -lt 100KB) {
+    throw 'Pinned Arti upstream source archive is missing or unexpectedly small.'
+}
+if (Test-Path -LiteralPath $artiUpstreamExtract) {
+    Remove-Item -LiteralPath $artiUpstreamExtract -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path $artiUpstreamExtract | Out-Null
+Expand-Archive -LiteralPath $artiSourceArchive -DestinationPath $artiUpstreamExtract -Force
+$artiUpstreamSourceRoot = Get-ChildItem -LiteralPath $artiUpstreamExtract -Directory |
+    Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'Cargo.toml') -PathType Leaf } |
+    Select-Object -First 1
+if (-not $artiUpstreamSourceRoot) {
+    throw 'Pinned Arti upstream archive has no repository-root Cargo.toml.'
+}
+$artiWorkspaceManifest = Get-Content -LiteralPath (Join-Path $artiUpstreamSourceRoot.FullName 'Cargo.toml') -Raw
+$artiWorkspacePackage = [regex]::Match($artiWorkspaceManifest, '(?ms)^\[workspace\.package\]\s*(.*?)(?=^\[|\z)')
+$artiWorkspaceVersionMatches = $artiWorkspacePackage.Success -and
+    $artiWorkspacePackage.Groups[1].Value -match '(?m)^\s*version\s*=\s*"2\.9\.0"\s*$'
+$artiCliManifestPath = Join-Path $artiUpstreamSourceRoot.FullName 'crates\arti\Cargo.toml'
+if (-not (Test-Path -LiteralPath $artiCliManifestPath -PathType Leaf)) {
+    throw 'Pinned Arti upstream archive is missing crates/arti/Cargo.toml.'
+}
+$artiCliManifest = Get-Content -LiteralPath $artiCliManifestPath -Raw
+$artiDirectVersionMatches = $artiCliManifest -match '(?m)^\s*version\s*=\s*"2\.9\.0"\s*$'
+$artiWorkspaceVersionReference = $artiCliManifest -match '(?m)^\s*version\.workspace\s*=\s*true\s*$'
+if (-not $artiDirectVersionMatches -and -not ($artiWorkspaceVersionReference -and $artiWorkspaceVersionMatches)) {
+    throw "Pinned Arti source commit does not attest arti $artiVersion."
+}
+$artiUpstreamLicenseFiles = @(Get-ChildItem -LiteralPath $artiUpstreamSourceRoot.FullName -File |
+    Where-Object { $_.Name -in @('LICENSE-APACHE', 'LICENSE-MIT') })
+foreach ($requiredLicenseName in @('LICENSE-APACHE', 'LICENSE-MIT')) {
+    if (@($artiUpstreamLicenseFiles | Where-Object { $_.Name -eq $requiredLicenseName }).Count -ne 1) {
+        throw "Pinned Arti upstream source is missing $requiredLicenseName."
+    }
+}
+$artiSourceArchiveSha256 = Get-Sha256 $artiSourceArchive
 
 $artiManifest = Join-Path $artiSource.FullName 'Cargo.toml'
 $artiLock = Join-Path $artiSource.FullName 'Cargo.lock'
@@ -458,6 +507,9 @@ foreach ($packageId in $artiResolvedPackageIds) {
     }
     $licenseFiles = @(Get-ChildItem -LiteralPath $packageDir -File -Recurse |
         Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|UNLICENSE|COPYRIGHT|THIRD[-_]PARTY[-_](NOTICES|LICENSES)|PATENTS)([-_.].*)?$' })
+    if ([string]$package.name -eq 'arti' -and [string]$package.version -eq $artiVersion) {
+        $licenseFiles = @($licenseFiles + $artiUpstreamLicenseFiles | Sort-Object -Property FullName -Unique)
+    }
     $licenseFileRelative = [string]$package.license_file
     if (-not [string]::IsNullOrWhiteSpace($licenseFileRelative)) {
         if ([IO.Path]::IsPathRooted($licenseFileRelative) -or $licenseFileRelative -match '(^|[\\/])\.\.([\\/]|$)') {
@@ -477,7 +529,11 @@ foreach ($packageId in $artiResolvedPackageIds) {
         $packageLicenseRelativeDir = ('crate-{0:D4}-{1}-{2}' -f $artiPackageIndex, $safePackageName, $safePackageVersion)
         $packageLicenseDir = Join-Path $artiDependencyLicenseRoot $packageLicenseRelativeDir
         foreach ($licenseFile in $licenseFiles) {
-            $relativeLicensePath = $licenseFile.FullName.Substring($packageDir.Length).TrimStart('\')
+            if ($licenseFile.FullName.StartsWith($packageDir, [StringComparison]::OrdinalIgnoreCase)) {
+                $relativeLicensePath = $licenseFile.FullName.Substring($packageDir.Length).TrimStart('\')
+            } else {
+                $relativeLicensePath = $licenseFile.Name
+            }
             $destination = Join-Path $packageLicenseDir $relativeLicensePath
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
             Copy-Item -LiteralPath $licenseFile.FullName -Destination $destination -Force
@@ -510,7 +566,7 @@ $artiCargoMetadataCanonical = Get-CanonicalTextSha256 $artiMetadataPath
 
 
 $artiLicenseOutput = Join-Path $OutputDirectory 'upstream-licenses\arti-2.9.0'
-Copy-LicenseFiles -SourceDirectory $artiSource.FullName -DestinationDirectory $artiLicenseOutput
+Copy-LicenseFiles -SourceDirectory $artiUpstreamSourceRoot.FullName -DestinationDirectory $artiLicenseOutput
 if (-not (Test-Path (Join-Path $artiLicenseOutput 'LICENSE-APACHE'))) { throw 'Arti LICENSE-APACHE is missing.' }
 if (-not (Test-Path (Join-Path $artiLicenseOutput 'LICENSE-MIT'))) { throw 'Arti LICENSE-MIT is missing.' }
 
@@ -1031,6 +1087,8 @@ $nativeBom = [ordered]@{
             @{ name = 'dropoff:rustc-version'; value = $rustcVersionOutput },
             @{ name = 'dropoff:cargo-version'; value = $cargoVersionOutput },
             @{ name = 'dropoff:arti-version'; value = $artiVersion },
+            @{ name = 'dropoff:arti-source-commit'; value = $artiSourceCommit },
+            @{ name = 'dropoff:arti-source-archive-sha256'; value = $artiSourceArchiveSha256 },
             @{ name = 'dropoff:arti-target'; value = $artiTarget },
             @{ name = 'dropoff:arti-features'; value = $artiFeatures },
             @{ name = 'dropoff:arti-cargo-lock-sha256'; value = $artiLockSha256 },
@@ -1109,13 +1167,15 @@ $licenseReview | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $reviewPat
 # Stage upstream license files at the release-gate paths.
 $repoArtiLicenseDir = Join-Path $root 'licenses\arti-2.9.0'
 $repoLyrebirdLicenseDir = Join-Path $root "licenses\lyrebird-$lyrebirdVersion"
-Copy-LicenseFiles -SourceDirectory $artiSource.FullName -DestinationDirectory $repoArtiLicenseDir
+Copy-LicenseFiles -SourceDirectory $artiUpstreamSourceRoot.FullName -DestinationDirectory $repoArtiLicenseDir
 Copy-LicenseFiles -SourceDirectory $lyrebirdRoot -DestinationDirectory $repoLyrebirdLicenseDir -Recurse
 
 @(
     "Rust compiler: $rustcVersionOutput"
     "Cargo: $cargoVersionOutput"
     "Arti version: $artiVersion"
+    "Arti upstream source commit: $artiSourceCommit"
+    "Arti upstream source archive SHA-256: $artiSourceArchiveSha256"
     "Arti target: $artiTarget"
     "Arti features: $artiFeatures"
     "Arti Cargo.lock SHA-256: $artiLockSha256"
