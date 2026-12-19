@@ -166,7 +166,7 @@ DROP//OFF sideload distribution использует собственный ст
 
 Release workflow блокирует публикацию при отсутствии signing secrets, certificate fingerprint, защищённого version tag, точного совпадения tag с текущим `main`, успешной сборки, native binary integrity, корректной APK-подписи или pinned source/notices bundle.
 
-**SBOM и license inventory gates удалены.** Стандартный CI и production Release не генерируют и не проверяют SBOM, не строят транзитивные license inventories и не требуют digest-bound human approval. Репозиторий не заявляет о выполнении полного аудита лицензий. Известные dependency declarations, lock-файлы, source pins, исходники и checked-in LICENSE/NOTICE сохранены для самостоятельного исследования. Отдельный `native-sbom.yml` оставлен как необязательный ручной исследовательский workflow и не влияет на публикацию.
+**SBOM и license inventory gates удалены.** Стандартный CI и production Release не генерируют и не проверяют SBOM, не строят транзитивные license inventories и не требуют digest-bound human approval. Репозиторий не заявляет о выполнении полного аудита лицензий. Известные dependency declarations, lock-файлы, source pins, исходники и checked-in LICENSE/NOTICE сохранены для самостоятельного исследования. Остаточный ручной workflow и collector tooling удалены. SBOM/license inventory не является частью поддерживаемого CI или release процесса.
 
 ## 9. Лицензии и происхождение компонентов
 
