@@ -42,7 +42,7 @@
 - [ ] Проверка подписи, versionCode, SHA-256 и соответствия source commit.
 - [ ] Workflow публикует только Release APK, не Debug APK.
 - [x] SBOM, license inventory и human approval gates удалены из tag workflow.
-- [x] `native-sbom.yml` оставлен как необязательный ручной инструмент исследования. Его результаты не используются CI или production release workflow и не являются подтверждением полного аудита.
+- [x] Удалены остаточные SBOM/license inventory workflow, скрипты и вспомогательные файлы. Полный аудит лицензий не заявляется.
 - [ ] Подготовить changelog и release notes. [x] Release workflow генерирует source archive, SHA256SUMS и BUILD-MANIFEST.
 - [ ] Проверка установки/обновления поверх предыдущей версии без потери профилей.
 - [ ] Проверка удаления и миграции данных.
