@@ -40,7 +40,7 @@ jobs:
           }
           $javaVersion = (& $env:ComSpec /d /c "`"$javaExe`" -version 2>&1" | Out-String)
           if ($LASTEXITCODE -ne 0 -or $javaVersion -notmatch 'version "21\.') {
-            throw "JDK 21 is required for Gradle SBOM generation. Detected: $javaVersion"
+            throw "JDK 21 is required for the native analysis toolchain. Detected: $javaVersion"
           }
           $androidSdk = if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_SDK_ROOT)) {
             $env:ANDROID_SDK_ROOT
@@ -55,8 +55,7 @@ jobs:
           if (-not (Test-Path -LiteralPath (Join-Path $androidSdk 'platforms\android-37.1') -PathType Container)) {
             throw 'Android SDK platform android-37.1 is missing.'
           }
-          # Native SBOM and Gradle license-inventory tasks resolve dependency metadata only;
-          # they do not package an APK, so Android Build Tools are not a prerequisite here.
+          # This optional workflow analyzes pinned native source only; it is not part of release CI.
           "ANDROID_HOME=$androidSdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "ANDROID_SDK_ROOT=$androidSdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host $javaVersion
@@ -97,7 +96,7 @@ jobs:
             }
           }
 
-      - name: Collect native SBOM and upstream license texts
+      - name: Run optional native dependency analysis
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
