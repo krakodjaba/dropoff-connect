@@ -1,6 +1,12 @@
+import org.cyclonedx.Version
+import ByteArrayInputStream
+import ByteArrayOutputStream
+import File
+import InputStream
 import java.net.URI
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import ZipInputStream
 
 plugins {
     id("com.android.application")
@@ -12,7 +18,7 @@ plugins {
 // Keep test/build-only configurations out and fail if any runtime dependency cannot resolve.
 tasks.cyclonedxDirectBom {
     includeConfigs = listOf("releaseRuntimeClasspath")
-    schemaVersion = "1.6"
+    schemaVersion = Version.VERSION_16
     includeLicenseText = true
     failOnUnresolvedDependencies = true
 }
@@ -37,7 +43,7 @@ val nativeRuntimeBlobPins = mapOf(
     "liblyrebird.so" to "42ec767c4c818a54456402bcb312e70a0621802e3f773436af42a5c6047f4e6c",
 )
 
-fun fileSha256(file: java.io.File): String {
+fun fileSha256(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->
         val buffer = ByteArray(64 * 1024)
@@ -50,7 +56,7 @@ fun fileSha256(file: java.io.File): String {
     return digest.digest().joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
 }
 
-fun gitBlobSha256(file: java.io.File): String {
+fun gitBlobSha256(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
     digest.update("blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8))
     file.inputStream().use { input ->
@@ -64,7 +70,7 @@ fun gitBlobSha256(file: java.io.File): String {
     return digest.digest().joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
 }
 
-fun gitBlobSha256(entry: java.util.zip.ZipEntry, input: java.io.InputStream): String {
+fun gitBlobSha256(entry: java.util.zip.ZipEntry, input: InputStream): String {
     val digest = MessageDigest.getInstance("SHA-256")
     digest.update("blob ${entry.size}\u0000".toByteArray(Charsets.UTF_8))
     input.use {
@@ -78,7 +84,7 @@ fun gitBlobSha256(entry: java.util.zip.ZipEntry, input: java.io.InputStream): St
     return digest.digest().joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
 }
 
-fun verifyArm64Elf(file: java.io.File) {
+fun verifyArm64Elf(file: File) {
     val header = ByteArray(20)
     file.inputStream().use { input ->
         check(input.read(header) == header.size) { "Truncated ELF header: ${file.name}" }
@@ -124,7 +130,7 @@ val fetchLibXray = tasks.register("fetchLibXray") {
     doLast {
         val outputAar = libXrayAar.asFile
         outputAar.parentFile.mkdirs()
-        fun sha256(file: java.io.File): String = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+        fun sha256(file: File): String = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
             .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
         // The source archive includes this exact upstream AAR. Verify it and use
         // it offline; download the upstream ZIP only when the bundled AAR is absent
@@ -354,7 +360,7 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                 safeSegment(version),
                 safeSegment(classifier)
             )
-            val componentDir = java.io.File(inventoryRoot, folderName)
+            val componentDir = File(inventoryRoot, folderName)
             val files = mutableListOf<Map<String, String>>()
             fun isLicenseText(path: String): Boolean {
                 val leaf = path.substringAfterLast('/').uppercase()
@@ -373,8 +379,8 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                     leaf == "LGPL2.1" ||
                     leaf == "DEPENDENCIES"
             }
-            fun readBounded(input: java.io.InputStream, maxBytes: Long, label: String): ByteArray {
-                val output = java.io.ByteArrayOutputStream()
+            fun readBounded(input: InputStream, maxBytes: Long, label: String): ByteArray {
+                val output = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 var total = 0L
                 while (true) {
@@ -394,8 +400,8 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                 check(files.none { it["path"] == normalizedPath }) {
                     "Duplicate license path in ${artifactFile.name}: ${normalizedPath}"
                 }
-                val destination = java.io.File(componentDir, normalizedPath)
-                check(destination.canonicalPath.startsWith(componentDir.canonicalPath + java.io.File.separator)) {
+                val destination = File(componentDir, normalizedPath)
+                check(destination.canonicalPath.startsWith(componentDir.canonicalPath + File.separator)) {
                     "License path escapes inventory directory: ${normalizedPath}"
                 }
                 destination.parentFile.mkdirs()
@@ -405,8 +411,8 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                     "sha256" to fileSha256(destination)
                 )
             }
-            fun scanNestedArchive(input: java.io.InputStream, prefix: String, depth: Int) {
-                java.util.zip.ZipInputStream(input).use { nestedZip ->
+            fun scanNestedArchive(input: InputStream, prefix: String, depth: Int) {
+                ZipInputStream(input).use { nestedZip ->
                     while (true) {
                         val nestedEntry = nestedZip.nextEntry ?: break
                         if (nestedEntry.isDirectory) {
@@ -421,7 +427,7 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
                         when {
                             isLicenseText(nestedName) -> copyLicenseText(nestedPath, readBounded(nestedZip, 16L * 1024L * 1024L, nestedPath))
                             depth < 2 && (nestedName.endsWith(".jar", ignoreCase = true) || nestedName.endsWith(".zip", ignoreCase = true) || nestedName.endsWith(".aar", ignoreCase = true)) ->
-                                scanNestedArchive(java.io.ByteArrayInputStream(readBounded(nestedZip, 128L * 1024L * 1024L, nestedPath)), nestedPath, depth + 1)
+                                scanNestedArchive(ByteArrayInputStream(readBounded(nestedZip, 128L * 1024L * 1024L, nestedPath)), nestedPath, depth + 1)
                         }
                         nestedZip.closeEntry()
                     }
@@ -484,7 +490,7 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
     }
 }
 
-fun verifyLicenseInventoryInApk(zip: ZipFile, inventoryFile: java.io.File, inventoryName: String) {
+fun verifyLicenseInventoryInApk(zip: ZipFile, inventoryFile: File, inventoryName: String) {
     check(inventoryFile.isFile) {
         "Required ${inventoryName} license inventory is missing: ${inventoryFile.absolutePath}"
     }
