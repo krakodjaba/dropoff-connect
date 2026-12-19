@@ -2,3 +2,8 @@
 *.bat text eol=crlf
 *.aar binary
 *.so binary
+
+# Keep GitHub-generated source snapshots free of CI and signing operations.
+/.github export-ignore
+/scripts/setup-release-signing.ps1 export-ignore
+/scripts/upload-release-signing-secrets.ps1 export-ignore
