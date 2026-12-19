@@ -4,7 +4,7 @@
 
 [![Android CI](https://github.com/krakodjaba/dropoff-connect/actions/workflows/android-ci.yml/badge.svg?branch=main)](https://github.com/krakodjaba/dropoff-connect/actions/workflows/android-ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/first--party%20code-Apache--2.0-blue.svg)](LICENSE)
 
-> **Development status:** active development. The current source baseline is the P4.3.0 Runtime Recovery candidate. Main-branch CI and release-tooling PR validation have passed. No production-signed APK has been published yet. Physical-device acceptance, full topology testing and gateway packet capture remain outstanding. A successful build does not prove leak resistance.
+> **Development status:** active development. Version **0.4.0-p4.3.2-runtime-recovery** is available as a published pre-release. Automated build and production-signing checks passed. Physical-device acceptance, complete routing-topology testing and gateway packet capture remain outstanding. A successful build or VPN-connected state does not prove leak resistance. This is not a stable release or an independently security-audited product.
 
 ## What it does
 
@@ -28,13 +28,14 @@
 
 These are configured routing modes, not a claim that every mode or transport has passed device-level leak testing. See [Security model and limitations](docs/SECURITY_MODEL.md) and [fail-closed test plan](docs/FAIL_CLOSED_TEST_PLAN.md).
 
-## Current source baseline
+## Current version
 
 | Parameter | Value |
 |---|---|
 | Android application ID | `digital.dropoff.mobile` |
-| Version candidate | `0.4.0-p4.3.0-runtime-recovery` |
-| versionCode | `20` |
+| Version | `0.4.0-p4.3.2-runtime-recovery` |
+| versionCode | `22` |
+| Release channel | Published pre-release |
 | minSdk / targetSdk | API 28 / API 36 |
 | compileSdk | Android API 37.1 |
 | Native ABI | `arm64-v8a` |
@@ -46,7 +47,7 @@ These are configured routing modes, not a claim that every mode or transport has
 | Arti | `2.9.0` |
 | Lyrebird | `0.10.1` |
 
-This is a development candidate, not a stable public release. The release tag must equal `v` plus the Gradle `versionName`.
+[Open the P4.3.2 pre-release and verified APK](https://github.com/krakodjaba/dropoff-connect/releases/tag/v0.4.0-p4.3.2-runtime-recovery).
 
 ## Build locally (Windows 10/11)
 
@@ -75,41 +76,25 @@ Individual Gradle tasks:
 
 Output: `app\build\outputs\apk\debug\app-debug.apk`. Debug APK is for development/testing; it is not a production release and is not signed with the production signing identity.
 
-## CI and release pipeline
+## CI and release validation
 
-| Event | Workflow | Runner | Output |
-|---|---|---|---|
-| PR to main | `.github/workflows/release-pr-validation.yml` | GitHub-hosted Ubuntu | PowerShell syntax checks and Debug APK |
-| Push to main | `.github/workflows/android-ci.yml` | Dedicated self-hosted Windows x64 | Toolchain checks, unit tests, Debug APK, native integrity, CI artifact |
-| Push protected `v*` tag | `.github/workflows/android-release.yml` | Self-hosted Windows x64 + `production` environment | Signed Release APK, signature verification and GitHub Release |
+The project uses automated checks for pull requests, main-branch changes and protected production version tags. The workflows validate PowerShell tooling, build the Android app, run unit tests, check native payload integrity and verify production APK signing before a release is published.
 
-### Latest verified CI
-
-[Android CI run #38 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50529354527) completed on `main`.
-
-- Unit tests, Debug APK build and native integrity checks passed.
-- Debug artifact: `dropoff-mobile-debug-38`.
-- Artifact size: 41,765,812 bytes (about 39.8 MiB).
-- SHA-256: `74dc0b33514b5b12baa41e52b4534b545d90eb7d415037a41e565947968bbcaf`.
-- The artifact is temporary and expires according to the Actions retention policy; use the run page to download it.
+[Latest Android CI run #43 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50544885090).
 
 CI validates the automated build pipeline. It does not replace physical-device acceptance, network fault injection or gateway packet capture.
 
-### Production release
+## Production release
 
-The current candidate tag is:
+The current published pre-release is:
 
 ```text
-v0.4.0-p4.3.0-runtime-recovery
+v0.4.0-p4.3.2-runtime-recovery
 ```
 
-Do not create this tag merely to test CI. Tag only after device acceptance and completion of the [publication checklist](docs/PUBLICATION_CHECKLIST.md).
+The release includes the production-signed APK, SHA-256 checksums, build manifest and third-party license/notice materials. The pinned Xray-core source and corresponding license materials are provided separately.
 
-The release workflow rejects a tag if it does not exactly match Gradle `versionName`, does not point to the current `main` HEAD, is not protected by the active `v*` tag ruleset, cannot access production signing secrets, or fails Release build, native integrity, APK signature or pinned signer-fingerprint verification.
-
-The workflow prepares the production-signed APK, SHA-256 checksums, build manifest, source archive, notices and the Xray-core source archive for the pinned commit. Debug APKs are not published as production Releases.
-
-See [release engineering](docs/RELEASE_ENGINEERING.md). Never commit the keystore, private keys, signing passwords or local signing properties.
+The release workflow verifies that a protected version tag matches the exact current `main` commit and Gradle `versionName`, then builds and verifies the APK against the pinned production signing-certificate fingerprint.
 
 ## Documentation
 
@@ -117,8 +102,6 @@ See [release engineering](docs/RELEASE_ENGINEERING.md). Never commit the keystor
 - [Security model and known limitations](docs/SECURITY_MODEL.md)
 - [Fail-closed and packet-capture test plan](docs/FAIL_CLOSED_TEST_PLAN.md)
 - [Logging and diagnostics](docs/LOGGING.md)
-- [Build, signing and release engineering](docs/RELEASE_ENGINEERING.md)
-- [Build status](docs/BUILD_STATUS.md)
 - [Publication checklist](docs/PUBLICATION_CHECKLIST.md)
 - [Known third-party components and notices](docs/THIRD_PARTY_NOTICES.md)
 - [Contributing](CONTRIBUTING.md)
