@@ -277,6 +277,194 @@ if ($lyrebirdExpectedCommitProperties.Count -ne 1 -or
     $lyrebirdCommitProperties.Count -ne 1) {
     throw 'Native SBOM does not prove the pinned Lyrebird 0.10.1 source commit.'
 }
+
+$expectedArtiSourceCommit = '1feb307b60d84e6e87d5477728d2465b785e2f42'
+$artiSourceCommitProperties = @($nativeProperties | Where-Object {
+    $_.name -eq 'dropoff:arti-source-commit' -and [string]$_.value -eq $expectedArtiSourceCommit
+})
+$artiSourceArchiveHashProperties = @($nativeProperties | Where-Object {
+    $_.name -eq 'dropoff:arti-source-archive-sha256' -and [string]$_.value -match '^[0-9a-f]{64}$expectedInventoryDigests = @(
+    @{ name = 'dropoff:arti-cargo-metadata-sha256'; value = $artiMetadataDigest },
+    @{ name = 'dropoff:arti-license-inventory-sha256'; value = (Get-CanonicalTextSha256 $artiLicenseInventoryFile) },
+    @{ name = 'dropoff:lyrebird-license-inventory-sha256'; value = (Get-CanonicalTextSha256 $lyrebirdLicenseInventoryFile) }
+)
+foreach ($expectedDigest in $expectedInventoryDigests) {
+    $matchingProperty = @($nativeProperties | Where-Object {
+        $_.name -eq $expectedDigest.name -and [string]$_.value -eq $expectedDigest.value
+    })
+    if ($matchingProperty.Count -ne 1) {
+        throw "Native SBOM is not bound to license evidence file: $($expectedDigest.name)"
+    }
+}
+$nativeUnknown = @($native.components | Where-Object {
+    if ([string]$_.type -eq 'file') { return $false }
+    $licenseProperty = $_.PSObject.Properties['licenses']
+    $evidenceProperty = $_.PSObject.Properties['evidence']
+    $declaredLicenses = if ($licenseProperty) { @($licenseProperty.Value) } else { @() }
+    $evidenceLicenses = @()
+    if ($evidenceProperty -and $evidenceProperty.Value) {
+        $evidenceLicenseProperty = $evidenceProperty.Value.PSObject.Properties['licenses']
+        if ($evidenceLicenseProperty) { $evidenceLicenses = @($evidenceLicenseProperty.Value) }
+    }
+    ($declaredLicenses.Count -eq 0 -and $evidenceLicenses.Count -eq 0) -or
+        (Test-UnresolvedLicenseEntries (@($declaredLicenses) + @($evidenceLicenses)))
+})
+
+# Independently validate the aggregate dependency graph at release time.
+$nativeRefs = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$allNativeComponents = @($native.components) + @($native.metadata.component)
+foreach ($component in $allNativeComponents) {
+    $ref = [string]$component.'bom-ref'
+    if ([string]::IsNullOrWhiteSpace($ref) -or -not $nativeRefs.Add($ref)) {
+        throw "Native SBOM has a missing or duplicate component bom-ref: $ref"
+    }
+}
+foreach ($edge in @($native.dependencies)) {
+    if (-not $nativeRefs.Contains([string]$edge.ref)) {
+        throw "Native SBOM dependency references an unknown component: $($edge.ref)"
+    }
+    foreach ($childRef in @($edge.dependsOn)) {
+        if (-not $nativeRefs.Contains([string]$childRef)) {
+            throw "Native SBOM dependency edge points to an unknown component: $($edge.ref) -> $childRef"
+        }
+    }
+}
+
+if ($nativeUnknown.Count -gt 0) {
+    $names = $nativeUnknown | ForEach-Object { $_.name }
+    throw "Native SBOM contains components without license metadata: $($names -join ', ')"
+}
+
+$review = Get-Content -LiteralPath $licenseReview -Raw | ConvertFrom-Json
+$nativeBomHash = Get-CanonicalTextSha256 $nativeBom
+if ($review.nativeSbomSha256 -ne $nativeBomHash) {
+    throw 'Native license review is bound to a different SBOM hash.'
+}
+if ([int]$review.componentCount -ne @($native.components).Count -or
+    @($review.reviewItems).Count -ne @($native.components).Count) {
+    throw 'Native license review component count does not match the SBOM.'
+}
+
+# Count equality is insufficient: require an exact one-to-one mapping between
+# every SBOM bom-ref and exactly one review item. This prevents a same-sized
+# queue from omitting a risky component and duplicating a benign one.
+$componentRefs = @($native.components | ForEach-Object { [string]$_.'bom-ref' })
+$reviewRefs = @($review.reviewItems | ForEach-Object { [string]$_.bomRef })
+if ($componentRefs | Where-Object { [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1) {
+    throw 'Native SBOM contains a component without bom-ref.'
+}
+if ($reviewRefs | Where-Object { [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1) {
+    throw 'Native license review contains an item without bomRef.'
+}
+if (@($componentRefs | Sort-Object -Unique).Count -ne $componentRefs.Count -or
+    @($reviewRefs | Sort-Object -Unique).Count -ne $reviewRefs.Count) {
+    throw 'Native SBOM or license review contains duplicate component references.'
+}
+$componentRefSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$reviewRefSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($ref in $componentRefs) { [void]$componentRefSet.Add($ref) }
+foreach ($ref in $reviewRefs) { [void]$reviewRefSet.Add($ref) }
+foreach ($ref in $componentRefSet) {
+    if (-not $reviewRefSet.Contains($ref)) { throw "License review is missing SBOM component: $ref" }
+}
+foreach ($ref in $reviewRefSet) {
+    if (-not $componentRefSet.Contains($ref)) { throw "License review contains unknown component: $ref" }
+}
+
+$unknownCountProperty = $review.PSObject.Properties['unknownLicenseCount']
+$unapprovedCountProperty = $review.PSObject.Properties['unapprovedLicenseCount']
+if (-not $unknownCountProperty -or $null -eq $unknownCountProperty.Value) {
+    throw 'Native license review must explicitly record unknownLicenseCount.'
+}
+if (-not $unapprovedCountProperty -or $null -eq $unapprovedCountProperty.Value) {
+    throw 'Native license review must explicitly record unapprovedLicenseCount: 0.'
+}
+if ($review.status -ne 'approved' -or
+    [int]$unknownCountProperty.Value -ne $nativeUnknown.Count -or
+    [int]$unknownCountProperty.Value -ne 0 -or
+    [int]$unapprovedCountProperty.Value -ne 0) {
+    throw 'Native dependency license review is not approved or still contains unknown/unapproved licenses.'
+}
+$componentByRef = @{}
+foreach ($component in $native.components) { $componentByRef[[string]$component.'bom-ref'] = $component }
+foreach ($item in $review.reviewItems) {
+    $component = $componentByRef[[string]$item.bomRef]
+    if ([string]$item.name -ne [string]$component.name -or
+        [string]$item.version -ne [string]$component.version) {
+        throw "License review identity does not match SBOM component: $($item.bomRef)"
+    }
+    if ([string]$component.type -eq 'file') {
+        if ($item.reviewStatus -ne 'not-applicable') {
+            throw "Binary artifact must use not-applicable status with source obligations reviewed separately: $($item.name)"
+        }
+        $scopeProperty = @($component.properties | Where-Object { $_.name -eq 'dropoff:license-scope' })
+        if ($scopeProperty.Count -ne 1 -or [string]::IsNullOrWhiteSpace([string]$scopeProperty[0].value)) {
+            throw "Binary artifact has no explicit license-scope explanation: $($item.name)"
+        }
+    } elseif ($item.reviewStatus -ne 'approved') {
+        throw "Non-file component has not been explicitly approved: $($item.name)"
+    }
+}
+$pendingReviews = @($review.reviewItems | Where-Object { $_.reviewStatus -notin @('approved', 'not-applicable') })
+if ($pendingReviews.Count -gt 0) {
+    $pendingNames = $pendingReviews | ForEach-Object { $_.name }
+    throw "Native components still have pending license review: $($pendingNames -join ', ')"
+}
+
+$gradleBomHash = Get-CanonicalTextSha256 $gradleBom
+$approvalText = Get-Content -LiteralPath $approval -Raw
+$approvedNativeHash = [regex]::Match($approvalText, '(?m)^Native SBOM SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedNativeReviewHash = [regex]::Match($approvalText, '(?m)^Native license review SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedGradleHash = [regex]::Match($approvalText, '(?m)^Gradle SBOM SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedArtiInventoryHash = [regex]::Match($approvalText, '(?m)^Arti license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedLyrebirdInventoryHash = [regex]::Match($approvalText, '(?m)^Lyrebird license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedGradleInventoryHash = [regex]::Match($approvalText, '(?m)^Gradle runtime license inventory SHA-256:\s*([0-9a-f]{64})\s*$')
+$approvedGradleUnbundledCount = [regex]::Match($approvalText, '(?m)^Gradle artifacts without embedded license files:\s*(\d+)\s*$')
+if ($approvalText -notmatch '(?m)^Decision:\s*APPROVED\s*$' -or
+    $approvalText -notmatch '(?m)^Reviewer:\s*\S+' -or
+    $approvalText -notmatch '(?m)^Unknown license count:\s*0\s*$' -or
+    $approvalText -notmatch '(?m)^Unapproved license count:\s*0\s*$' -or
+    $approvalText -notmatch '(?m)^Xray-core exact MPL source attached to release:\s*yes\s*$' -or
+    -not $approvedNativeHash.Success -or $approvedNativeHash.Groups[1].Value -ne $nativeBomHash -or
+    -not $approvedNativeReviewHash.Success -or $approvedNativeReviewHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $licenseReview) -or
+    -not $approvedGradleHash.Success -or $approvedGradleHash.Groups[1].Value -ne $gradleBomHash -or
+    -not $approvedArtiInventoryHash.Success -or $approvedArtiInventoryHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $artiLicenseInventoryFile) -or
+    -not $approvedLyrebirdInventoryHash.Success -or $approvedLyrebirdInventoryHash.Groups[1].Value -ne (Get-CanonicalTextSha256 $lyrebirdLicenseInventoryFile) -or
+    -not $approvedGradleInventoryHash.Success -or $approvedGradleInventoryHash.Groups[1].Value -ne $gradleInventoryHash -or
+    -not $approvedGradleUnbundledCount.Success -or [int]$approvedGradleUnbundledCount.Groups[1].Value -ne $gradleArtifactsWithoutEmbeddedLicenseFiles) {
+    throw 'Human binary redistribution approval is incomplete or is not bound to the exact Gradle/native SBOM digests.'
+}
+
+$artiText = Get-Content -LiteralPath $artiLicense -Raw
+if ($artiText -notmatch 'Apache License' -or $artiText -notmatch 'Version 2\.0') {
+    throw 'Arti Apache-2.0 license text is invalid or does not match the selected license.'
+}
+$artiMitText = Get-Content -LiteralPath $artiMitLicense -Raw
+if ($artiMitText -notmatch 'Permission is hereby granted') {
+    throw 'Arti MIT license text is invalid.'
+}
+$lyrebirdText = Get-Content -LiteralPath $lyrebirdLicense -Raw
+if ($lyrebirdText -notmatch 'Copyright \(c\) 2023, The Tor Project' -or
+    $lyrebirdText -notmatch 'Copyright \(c\) 2012 The Go Authors' -or
+    $lyrebirdText -notmatch 'Redistribution and use in source and binary forms' -or
+    $lyrebirdText -notmatch 'Redistributions in binary form' -or
+    $lyrebirdText -notmatch 'Neither the name') {
+    throw 'Lyrebird BSD-2/BSD-3 license notices are invalid or incomplete.'
+}
+if ((Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Mozilla Public License' -or
+    (Get-Content -LiteralPath $xrayLicense -Raw) -notmatch 'Version 2\.0') {
+    throw 'Xray-core MPL-2.0 license text is invalid.'
+}
+if ((Get-Content -LiteralPath $libxrayLicense -Raw) -notmatch 'Permission is hereby granted') {
+    throw 'libXray MIT license text is invalid.'
+}
+
+Write-Host "Release license gate passed. Gradle components: $(@($gradle.components).Count); native components: $(@($native.components).Count)." -ForegroundColor Green
+
+})
+if ($artiSourceCommitProperties.Count -ne 1 -or $artiSourceArchiveHashProperties.Count -ne 1) {
+    throw 'Native SBOM does not prove the pinned Arti 2.9.0 source archive and license provenance.'
+}
 $expectedInventoryDigests = @(
     @{ name = 'dropoff:arti-cargo-metadata-sha256'; value = $artiMetadataDigest },
     @{ name = 'dropoff:arti-license-inventory-sha256'; value = (Get-CanonicalTextSha256 $artiLicenseInventoryFile) },
