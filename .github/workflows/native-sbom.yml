@@ -26,21 +26,28 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($name in @('java', 'adb', 'cargo', 'rustc', 'git')) {
+          foreach ($name in @('java', 'cargo', 'rustc', 'git')) {
             if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
               throw "Required command '$name' is not installed for the runner service account."
             }
           }
-          $javaVersion = (& java -version 2>&1 | Out-String)
-          Write-Host $javaVersion
-          if ($javaVersion -notmatch 'version "21\.') { throw 'JDK 21 is required for Gradle SBOM generation.' }
-          adb version
-          cargo --version
-          rustc --version
-          git --version
-          $androidSdk = if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_SDK_ROOT)) { $env:ANDROID_SDK_ROOT } else { $env:ANDROID_HOME }
-          if ([string]::IsNullOrWhiteSpace($androidSdk) -or -not (Test-Path -LiteralPath $androidSdk -PathType Container)) {
-            throw 'ANDROID_SDK_ROOT/ANDROID_HOME is not configured for the runner service account.'
+          $javaVersion = (& $env:ComSpec /d /c "`"$(Get-Command java.exe -ErrorAction Stop).Source`" -version 2>&1" | Out-String)
+          if ($LASTEXITCODE -ne 0 -or $javaVersion -notmatch 'version "21\.') {
+            throw "JDK 21 is required for Gradle SBOM generation. Detected: $javaVersion"
+          }
+          $androidSdk = if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_SDK_ROOT)) {
+            $env:ANDROID_SDK_ROOT
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:ANDROID_HOME)) {
+            $env:ANDROID_HOME
+          } else {
+            Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+          }
+          if (-not (Test-Path -LiteralPath $androidSdk -PathType Container)) {
+            throw "Android SDK is not present for the runner service account: $androidSdk"
+          }
+          $adb = Join-Path $androidSdk 'platform-tools\adb.exe'
+          if (-not (Test-Path -LiteralPath $adb -PathType Leaf)) {
+            throw "Android SDK platform-tools are unavailable: $adb"
           }
           if (-not (Test-Path -LiteralPath (Join-Path $androidSdk 'platforms\android-37.1') -PathType Container)) {
             throw 'Android SDK platform android-37.1 is missing.'
@@ -48,6 +55,17 @@ jobs:
           if (@(Get-ChildItem -LiteralPath (Join-Path $androidSdk 'build-tools') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '37.*' }).Count -lt 1) {
             throw 'Android SDK build-tools 37.x is missing.'
           }
+          $env:ANDROID_HOME = $androidSdk
+          $env:ANDROID_SDK_ROOT = $androidSdk
+          $env:PATH = (Join-Path $androidSdk 'platform-tools') + ';' + $env:PATH
+          "ANDROID_HOME=$androidSdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ANDROID_SDK_ROOT=$androidSdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "PATH=$env:PATH" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host $javaVersion
+          & $adb version
+          cargo --version
+          rustc --version
+          git --version
 
       - name: Validate release PowerShell syntax
         shell: powershell
