@@ -1,130 +1,120 @@
-# DROP//OFF Mobile
+# DROP//OFF Connect
 
-**Частная сетевая инфраструктура на Android.** DROP//OFF Mobile — клиент для построения локальной VPN-маршрутизации на базе Xray/libXray и Tor/Arti. Проект ориентирован на контроль маршрута, раздельные профили подключений, прозрачную диагностику и минимизацию локально сохраняемых секретов.
+**Частная сетевая инфраструктура на Android.** DROP//OFF Connect — Android VPN-клиент на базе Xray/libXray и Tor/Arti. Проект ориентирован на управляемые сетевые топологии, независимые профили подключений, локальную диагностику и минимизацию постоянного хранения чувствительных данных.
 
- > **Статус проекта:** активная разработка, не production-релиз. P4.3.0 Runtime Recovery находится в `main`; production signing identity подготовлена, но production APK ещё не опубликован. SBOM и транзитивные license-inventory gates удалены из CI/release; полный аудит лицензий не заявляется. Device acceptance и packet-capture testing остаются отдельными незавершёнными инженерными проверками. Успешная сборка CI не доказывает отсутствие сетевых утечек.
+[![Android CI](https://github.com/krakodjaba/dropoff-connect/actions/workflows/android-ci.yml/badge.svg?branch=main)](https://github.com/krakodjaba/dropoff-connect/actions/workflows/android-ci.yml)
+
+> **Статус проекта:** активная разработка. Текущая исходная база — кандидат P4.3.0 Runtime Recovery. CI основной ветки и PR-валидация release tooling проходят успешно. Production-подписанный APK ещё не опубликован. Приёмочные испытания на физических устройствах, проверка всех сетевых топологий и packet capture на шлюзе остаются незавершёнными. Успешная сборка не доказывает отсутствие сетевых утечек.
 
 ## Возможности
 
-- Импорт VLESS, Hysteria2 и HTTPS-подписок, включая несколько независимых профилей.
-- Локальный профиль для отдельных share-ссылок; добавление узлов не должно удалять другие профили.
-- Xray через libXray AAR: прокси-подключения, цепочки и расширенные правила маршрутизации.
-- Tor через Arti 2.9.0; Vanilla Bridge, obfs4, Snowflake и WebTunnel через Lyrebird 0.10.1.
-- Три клиентские схемы: Tor Direct, Proxy → Tor и Tor → Proxy.
-- Observatory: проверка узлов, Smart Select и адаптивное восстановление параметров соединения.
-- Параметры Fingerprint, Fragment и Mux на уровне отдельного узла.
-- DNS-настройки, per-app routing, локальная защита от трекеров, диагностика и экспорт логов.
-- AES-GCM-хранилище на Android Keystore, отключённое резервное копирование и локальные диагностические журналы.
+- Импорт VLESS и Hysteria2, HTTPS-подписок и отдельных share-ссылок.
+- Независимые группы подписок и отдельный локальный профиль для вручную импортированных ссылок.
+- Xray через встроенный Android AAR libXray.
+- Tor через Arti и управляемые транспорты Lyrebird: Vanilla Bridge, obfs4, Snowflake и WebTunnel.
+- Три топологии: Tor Direct, Proxy → Tor и Tor → Proxy.
+- Observatory: предварительная проверка узлов, выбор узла и настройка параметров соединения.
+- Fingerprint, Fragment и Mux на уровне отдельного узла.
+- DNS, per-app routing, настройки защиты от трекеров, диагностика и экспорт журналов.
+- Локальное хранение секретов через AES-GCM и Android Keystore; Android backup и cleartext traffic отключены.
 
 ## Текущая версия исходников
 
 | Параметр | Значение |
 |---|---|
+| Android application ID | **digital.dropoff.mobile** |
 | Версия-кандидат | **0.4.0-p4.3.0-runtime-recovery** |
 | versionCode | **20** |
-| applicationId | **digital.dropoff.mobile** |
-| minSdk | Android 9 / API 28 |
-| ABI | ARM64-v8a |
-| Xray wrapper | libXray v26.11.9 |
-| Tor runtime | Arti 2.9.0 |
-| Pluggable transports | Lyrebird 0.10.1 |
+| minSdk / targetSdk | API 28 / API 36 |
+| compileSdk | Android API 37.1 |
+| ABI | **arm64-v8a** |
+| Android Gradle Plugin | **9.5.3** |
+| Kotlin Compose plugin | **2.5.0** |
+| Gradle Wrapper | **9.9.4** |
+| JDK для CI/release | **21** |
+| libXray / Xray-core | **v26.11.9** |
+| Arti | **2.9.0** |
+| Lyrebird | **0.10.1** |
 
-P4.3.0 — версия-кандидат в `main`; production Release ещё не собран и не опубликован. Для текущего состояния сборки и проверок см. [статус сборки](docs/BUILD_STATUS.md).
+Это версия-кандидат, а не стабильный публичный релиз. Тег релиза должен в точности совпадать с Gradle versionName: префикс v плюс значение versionName.
 
-## Сборка и установка на Windows
+## Локальная сборка (Windows 10/11)
 
-Требования для обычной сборки из репозитория:
+Требования:
 
 - Windows 10/11 x64;
 - JDK 21;
-- Android SDK Platform API 37.1 и Platform Tools;
-- доступ к Gradle Wrapper при первом запуске;
-- подключение к интернету для загрузки Gradle/зависимостей, если они ещё не закэшированы.
+- Android SDK с Platform API 37.1 и Platform Tools;
+- интернет для загрузки Gradle и зависимостей при первой сборке или пустом кэше.
 
-В репозитории закреплены проверенные ARM64-бинарники Arti и Lyrebird и libXray AAR. Обычная сборка проверяет их контрольные суммы; NDK/Rust/Go нужны при намеренной пересборке native-компонентов, а не при стандартной упаковке.
+ARM64-бинарники Arti и Lyrebird, а также AAR libXray закреплены контрольными суммами и проверяются во время Gradle build. NDK, Rust и Go не нужны для обычной упаковки, если используются проверенные бинарники из репозитория. Эти toolchain нужны при намеренной пересборке native-компонентов.
 
-~~~powershell
-.\scripts\build-ui.ps1
-~~~
+Полная локальная Debug-сборка и проверки:
 
-Скрипт выполняет unit-тесты, собирает Debug APK, проверяет native integrity и APK-подпись. CI выполняет проверку и сборку Debug APK на настроенном Windows runner. Диагностика Android-устройств не запускается автоматически и не отправляется в CI artifacts.
+    .\scripts\build-ui.ps1
 
-Для ручного запуска отдельных этапов:
+Отдельные Gradle-задачи:
 
-~~~powershell
-.\gradlew.bat :app:testDebugUnitTest --rerun-tasks --console=plain
-.\gradlew.bat :app:assembleDebug --console=plain
-.\gradlew.bat :app:verifyDebugApkNativeIntegrity --console=plain
-~~~
+    .\gradlew.bat :app:testDebugUnitTest --rerun-tasks --console=plain
+    .\gradlew.bat :app:assembleDebug --console=plain
+    .\gradlew.bat :app:verifyDebugApkNativeIntegrity --console=plain
 
-### Установка последней локальной CI-сборки
+Результат: app\build\outputs\apk\debug\app-debug.apk. Debug APK предназначен для разработки и тестирования, не является production-релизом и не использует production signing identity.
 
-Workflow сохраняет только Debug APK, SHA-256 и минимальный build manifest. Локально остаются пять последних сборок. Скрипт установки выбирает последнюю завершённую сборку, сверяет SHA-256 и устанавливает APK поверх текущего приложения через `adb install -r`.
+## CI и публикация релизов
 
-~~~powershell
-.\scripts\install-latest-runner-apk.ps1
+| Событие | Workflow | Runner | Результат |
+|---|---|---|---|
+| PR в main | .github/workflows/release-pr-validation.yml | GitHub-hosted Ubuntu | Проверка синтаксиса PowerShell и сборка Debug APK |
+| Push в main | .github/workflows/android-ci.yml | Выделенный self-hosted Windows x64 | JDK/SDK, PowerShell, unit tests, Debug APK, native integrity, CI artifact |
+| Push защищённого тега v* | .github/workflows/android-release.yml | Self-hosted Windows x64 + environment production | Подписанный Release APK, проверка подписи и GitHub Release |
 
-# При нескольких ADB-устройствах можно указать serial явно:
-.\scripts\install-latest-runner-apk.ps1 -Device "SERIAL"
-~~~
+### Запуск production release
 
-Скрипт не сканирует Downloads/Desktop/весь диск, не скачивает случайные ZIP и не удаляет данные приложения. Путь к каталогу можно изменить параметром -BuildRoot.
+Релиз запускается push-ем version tag, который в точности соответствует Gradle versionName. Для текущего кандидата это:
 
-Подробности: [сборка и выпуск](docs/RELEASE_ENGINEERING.md), [Windows runner](docs/WINDOWS_SELF_HOSTED_RUNNER.md). Production tag workflow: `.github/workflows/android-release.yml`. Signing bootstrap: `scripts/setup-release-signing.ps1`.
+    v0.4.0-p4.3.0-runtime-recovery
+
+Не создавай этот тег просто для проверки CI. Тег выпускается только после device acceptance и выполнения publication checklist.
+
+Release workflow отклоняет тег, если:
+1. Формат или значение тега не совпадает с Gradle versionName.
+2. Тег указывает не на точный текущий commit ветки main.
+3. GitHub не считает тег защищённым активным ruleset для v*.
+4. Signing secrets недоступны в GitHub environment production.
+5. Не проходят Release build, native integrity, APK signature или проверка закреплённого fingerprint сертификата.
+
+Workflow публикует production-подписанный APK, SHA-256, build manifest, архив исходников, notices и архив исходников Xray-core по закреплённому commit. Debug APK в production Release не публикуется.
+
+Подробности: [сборка, подпись и выпуск](docs/RELEASE_ENGINEERING.md). Не коммить keystore, private key, пароли подписи или локальные signing properties.
 
 ## Архитектура и безопасность
 
 - [Архитектура приложения](ARCHITECTURE.md)
-- [Модель безопасности](docs/SECURITY_MODEL.md)
+- [Модель безопасности и ограничения](docs/SECURITY_MODEL.md)
 - [План fail-closed и packet-capture тестов](docs/FAIL_CLOSED_TEST_PLAN.md)
-- [Работа с логами](docs/LOGGING.md)
-- [Сторонние компоненты и лицензии](docs/THIRD_PARTY_NOTICES.md)
+- [Журналы и диагностика](docs/LOGGING.md)
+- [Сборка и выпуск](docs/RELEASE_ENGINEERING.md)
+- [Текущий статус сборки](docs/BUILD_STATUS.md)
+- [Чек-лист публикации](docs/PUBLICATION_CHECKLIST.md)
+- [Известные сторонние компоненты и notices](docs/THIRD_PARTY_NOTICES.md)
 
-DROP//OFF не заявляет, что обычное Android-приложение может скрыть системный VPN-интерфейс от всех приложений, создавать произвольные network namespaces или гарантировать отсутствие утечек без проверки на устройстве. Статус CONNECTED, unit-тесты и успешная сборка не являются доказательством no-leak. Для этого предусмотрены отдельные сценарии с захватом трафика на физическом шлюзе.
+DROP//OFF не заявляет, что обычное Android-приложение может скрыть системный VPN-интерфейс от других приложений, создавать произвольные network namespaces, изолировать процессы отдельными kernel UID или гарантировать отсутствие утечек без тестирования на физическом устройстве. Статус VPN CONNECTED, unit tests и успешная сборка APK не заменяют packet capture на внешнем шлюзе.
 
-## Участие в разработке
+## Участие в разработке и сообщения об уязвимостях
 
-Контрибьюции приветствуются:
+1. Перед крупными архитектурными изменениями открой Issue.
+2. Создай отдельную ветку от main.
+3. Добавь или обнови тесты.
+4. Запусти локальную сборку или релевантные Gradle-проверки.
+5. Открой PR с описанием изменений, тестовых результатов и известных ограничений.
 
-1. Перед крупной работой откройте Issue и согласуйте решение.
-2. Создайте отдельную ветку от main.
-3. Добавьте или обновите unit-тесты.
-4. Запустите build script либо как минимум Gradle unit tests.
-5. Откройте Pull Request с описанием изменений, тестов и известных ограничений.
+См. [CONTRIBUTING.md](CONTRIBUTING.md). Об уязвимостях сообщай по правилам [SECURITY.md](SECURITY.md). Не публикуй в открытых Issue реальные subscription URL, credentials, private keys или неотредактированные диагностические архивы.
 
-См. [CONTRIBUTING.md](CONTRIBUTING.md). Для уязвимостей используйте [SECURITY.md](SECURITY.md), не публикуйте секреты и реальные subscription URL в открытых Issue.
+## Лицензия
 
-## Поддержка проекта
+Собственные файлы DROP//OFF, права на которые принадлежат проекту, распространяются по Apache License 2.0 — см. [LICENSE](LICENSE). Сторонние компоненты сохраняют собственные лицензии. В частности, Xray-core остаётся под MPL-2.0; MIT для wrapper libXray не отменяет лицензию Xray-core.
 
-Канал для донатов пока не подключён. Не отправляйте деньги по ссылкам из сторонних сообщений; официальный способ поддержки будет опубликован здесь после настройки и проверки владельцем проекта.
+Известные версии и notices перечислены в [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md). Это информационный неполный перечень, а не полный SBOM, исчерпывающий транзитивный license inventory или юридический аудит.
 
-## Лицензия проекта и сторонние компоненты
-
-**Собственные исходные файлы DROP//OFF Mobile, права на которые принадлежат правообладателям проекта и которые распространяются в составе этого репозитория, лицензированы по Apache License 2.0.** Полный текст находится в корневом файле [LICENSE](LICENSE).
-
-Apache-2.0:
-- разрешает коммерческое и некоммерческое использование, модификацию и распространение при соблюдении условий лицензии;
-- содержит явное предоставление патентных прав от контрибьюторов и условие прекращения патентной лицензии при определённых патентных исках;
-- не распространяется автоматически на сторонние библиотеки, бинарники, товарные знаки или материалы, права на которые принадлежат другим лицам.
-
-**Лицензии сторонних компонентов сохраняются независимо от лицензии DROP//OFF.** Apache-2.0 не заменяет и не отменяет MPL-2.0 для Xray-core, MIT для libXray wrapper, BSD-3-Clause для Lyrebird и отдельные лицензии crates/modules.
-
-Основные компоненты и их лицензии перечислены в [реестре сторонних компонентов](docs/THIRD_PARTY_NOTICES.md). Это информационный неполный перечень, а не юридическое заключение, полный SBOM или завершённый аудит транзитивных зависимостей. Полный состав Go-модулей Lyrebird, Rust crates Arti и AAR независимо не подтверждён.
-
-Основные компоненты, фактически включаемые в APK:
-
-| Компонент | Версия | Лицензия компонента |
-|---|---:|---|
-| libXray wrapper | v26.11.9 | MIT |
-| Xray-core внутри libXray | v26.11.9 | MPL-2.0 |
-| Arti | 2.9.0 | Apache-2.0 OR MIT (для поставки выбрана Apache-2.0) |
-| Lyrebird | 0.10.1 | BSD-3-Clause |
-| AndroidX / Jetpack Compose | версии из Gradle/BOM | Apache-2.0 |
-| Kotlin / kotlinx.coroutines | 2.4.10 / 1.10.2 | Apache-2.0 |
-| ZXing Core | 3.5.4 | Apache-2.0 |
-
-Тестовые зависимости отдельно: JUnit 4.13.2 — EPL-1.0; org.json 20250517 — Public Domain. Они объявлены в testImplementation и не должны попадать в production APK.
-
-При распространении сохраняются применимые лицензии и copyright/license notices сторонних компонентов; сторонний код не переобозначается как собственный. APK содержит экран «Открытые лицензии» и доступные в репозитории статические LICENSE/NOTICE assets. Release дополнительно прикладывает notices bundle и pinned Xray-core source archive. Полный транзитивный inventory и полный аудит лицензий не выполнялись и не заявляются.
-
-См. [чек-лист публикации](docs/PUBLICATION_CHECKLIST.md).
+В репозитории сохраняются известные LICENSE/NOTICE, декларации зависимостей, source pins и материалы поставки исходников Xray-core. Автоматическая генерация SBOM и транзитивные license-inventory gates намеренно удалены из CI/release. Полный аудит лицензий не заявляется.

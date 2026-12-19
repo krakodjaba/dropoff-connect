@@ -1,70 +1,81 @@
-# План работ DROP//OFF Mobile
+# DROP//OFF Connect — план работ
 
-Обновлено: 18.12.2026. Статусы относятся к исходникам и подтверждённым проверкам, а не к намерениям.
+Обновлено: 19 декабря 2026 года. Статусы разделяют реализованное поведение исходников и проверки, которые требуют физического устройства или реального production release.
 
-## Текущая линия
+## Текущая база
 
-- База main: 0.4.0-p4.2.0-ui-polish, versionCode 19.
-- Базовый CI на main: run [#47](https://github.com/krakodjaba/dropoff-mobile-v2/actions/runs/50306051267) — SUCCESS для commit b0d0d7552d56e72612f9c6c4510214172bfcc4e18c4890509f26348621eab1f8.
-- Рабочая ветка: fix/runtime-reset-import-preservation.
-- PR: [#6](https://github.com/krakodjaba/dropoff-mobile-v2/pull/6), Draft.
-- Кандидат: 0.4.0-p4.3.0-runtime-recovery, versionCode 20.
-- CI P4.3.0: SUCCESS, run [#50312136902](https://github.com/krakodjaba/dropoff-mobile-v2/actions/runs/50312136902).
-- Debug APK собран и SHA-256 проверен; физическая установка и smoke test ещё не выполнены.
+- Репозиторий: krakodjaba/dropoff-connect.
+- Main baseline: кандидат P4.3.0 Runtime Recovery.
+- Android application ID: digital.dropoff.mobile.
+- versionName: 0.4.0-p4.3.0-runtime-recovery.
+- versionCode: 20.
+- Последний CI main: [run #50527304454 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454), commit e27c8abe32b3d3af756f85fbcaae92e1b1dd76b0.
+- PR release-tooling validation: [run #50526266367 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50526266367).
+- Protected v* tag ruleset: активен.
+- Production-signed GitHub Release: ещё не опубликован.
+- Physical-device acceptance и gateway packet capture: ожидают выполнения.
 
 ## P0 — восстановление runtime и целостность импорта
 
-- [x] Зафиксирована причина destructive share-link import: старый код перезаписывал KEY_NODES и удалял KEY_GROUPS, KEY_SELECTED_GROUP, URL и metadata.
-- [x] Добавлена политика объединения локальных узлов с дедупликацией outbound и разрешением tag collision.
-- [x] Share links выделены в отдельный локальный профиль; удалённые HTTPS-подписки не очищаются.
-- [x] Добавление новой подписки сохраняет активный профиль; legacy standalone nodes мигрируют в локальную группу.
-- [x] Hysteria2/Hysteria endpoint extraction из settings.servers; добавлены unit tests.
-- [x] Успешный rollback после ошибки запуска переводит состояние в DISCONNECTED, если Xray, Arti и TUN очищены.
-- [x] Добавлен 5-секундный hold основной кнопки для аварийного сброса runtime.
-- [x] Unit tests, Debug APK build и native integrity verification прошли на TWS.
-- [ ] На устройстве проверить: Tor startup failure → повторный Observatory → повторное подключение без перезапуска приложения.
-- [ ] Проверить hold 5 секунд в состояниях DISCONNECTED, STARTING, CONNECTED и ERROR; убедиться, что UI честно отражает завершение процесса.
-- [ ] Проверить повторный импорт VLESS и Hysteria2: старые узлы остаются, новые появляются в локальном профиле.
-- [ ] Проверить добавление HTTPS-подписки при активном профиле: активный профиль не переключается, новая группа появляется в списке.
-- [ ] Проверить refresh существующей подписки: при HTTP/parse error старые узлы сохраняются.
-- [ ] Проверить миграцию данных с предыдущей версии приложения без очистки данных.
+Реализовано в текущем кандидате:
 
-## P1 — сетевой acceptance
+- [x] Отдельный локальный профиль share-links.
+- [x] Объединение импортированных share-ссылок без удаления других subscription groups.
+- [x] Дедупликация точных узлов и разрешение outbound tag collisions.
+- [x] Сохранение активного профиля при добавлении новой HTTPS-подписки.
+- [x] Обновление существующей subscription group только после успешных fetch и parse.
+- [x] Сохранение старых узлов при неудачном обновлении подписки.
+- [x] Hysteria2 endpoint extraction из settings.servers.
+- [x] Координация остановки Xray и Arti.
+- [x] Bounded emergency recovery для зависшей остановки runtime.
+- [x] Unit tests, Debug APK и native integrity проходят в main CI.
 
-- [ ] Packet capture на физическом шлюзе для Tor Direct, Proxy → Tor, Tor → Proxy и VLESS без Tor.
-- [ ] IPv4/IPv6, UDP/TCP DNS, DoH и поведение при потере underlay.
-- [ ] Fault injection: kill Arti, kill Lyrebird, Xray stop failure, TUN close failure, disconnect during startup.
-- [ ] Проверить, что mandatory-hop failure не приводит к direct fallback.
-- [ ] Проверить Snowflake и WebTunnel на реальном Android-устройстве и нескольких сетях.
-- [ ] Зафиксировать модель/версию Android, версию APK, topology, PCAP, runtime logs и SHA-256 тестируемого APK.
+Ожидают device acceptance:
 
-## P2 — качество и поддерживаемость
+- [ ] Tor startup failure → recovery → Observatory → reconnect без перезапуска приложения.
+- [ ] Hold-to-reset в состояниях DISCONNECTED, STARTING, CONNECTED и ERROR.
+- [ ] Повторный импорт VLESS и Hysteria2 с сохранением старых узлов.
+- [ ] Добавление HTTPS-подписки при активном профиле без неявного переключения.
+- [ ] HTTP и parse failures при refresh без удаления старых узлов.
+- [ ] Обновление с предыдущей установленной версии без очистки данных.
 
-- [ ] Увеличить покрытие тестами ViewModel import semantics и VPN startup rollback.
-- [ ] Добавить интеграционные тесты для Arti child lifecycle и Lyrebird helper.
-- [ ] Проверить доступность SOCKS Arti с другого приложения того же устройства; документировать residual risk.
-- [ ] Устранить reserve-then-release TOCTOU для локальных портов либо задокументировать ограничение.
-- [ ] Проверить redaction всех export/log paths на реальных конфигурациях с секретами.
-- [ ] Проверить compatibility matrix Android 9–17, OEM battery restrictions и VPN coexistence.
+## P1 — сетевой acceptance и fail-closed
 
-## P3 — публикация открытого проекта
+- [ ] Packet capture на внешнем шлюзе для VLESS без Tor, Tor Direct, Proxy → Tor и Tor → Proxy.
+- [ ] Проверка IPv4 и IPv6.
+- [ ] UDP/TCP DNS, DoH и поведение resolver fallback.
+- [ ] Wi-Fi ↔ cellular handover и потеря underlay.
+- [ ] Убийство Arti и Lyrebird; fault injection для Xray stop и TUN close.
+- [ ] Подтвердить, что отказ обязательного hop не приводит к direct egress.
+- [ ] Проверить Vanilla Bridge, obfs4, Snowflake и WebTunnel на физическом устройстве и разных сетях.
+- [ ] Фиксировать модель устройства, Android version, APK SHA-256, topology, PCAP и redacted runtime logs.
 
-- [x] Русскоязычный README, Architecture и TODO обновлены.
-- [x] Добавлены инструкции для контрибьюторов и шаблоны Issue/PR.
-- [x] Добавлена политика ответственного сообщения об уязвимостях.
-- [x] Выбрана Apache-2.0 для first-party code; сторонние компоненты сохраняют собственные лицензии.
-- [x] Сохранены известные LICENSE/NOTICE тексты, версии зависимостей, lock-файлы, source pins и исходники.
-- [x] SBOM generation, transitive license inventory и digest-bound human approval удалены из default CI/release path.
-- [x] Optional native dependency-analysis tooling оставлен отдельно для ручного исследования; он не является release gate.
-- [x] Tag-release pipeline публикует только production-signed Release APK и проверяет подпись/native binary integrity.
-- [ ] Проверить, что применимые LICENSE/NOTICE и соответствующий Xray-core MPL source delivery актуальны для фактически поставляемого бинарника.
-- [ ] Включить GitHub Discussions и выбрать официальный адрес донатов; пока не добавлять неподтверждённые ссылки.
-- [ ] Подготовить скриншоты, changelog, privacy notice и страницу релиза.
-- [ ] Перевести оставшиеся исторические документы P1–P3 на русский язык.
+## P2 — безопасность и поддерживаемость
 
-## Открытые вопросы перед публикацией
+- [ ] Расширить ViewModel tests для profile import, refresh и startup rollback.
+- [ ] Добавить integration coverage для Arti child lifecycle и Lyrebird helper cleanup.
+- [ ] Проверить доступность локального Arti SOCKS listener из другого приложения на устройстве.
+- [ ] Устранить reserve-then-release TOCTOU для портов или задокументировать остаточный риск.
+- [ ] Проверить все log/diagnostic export paths на тестовых профилях с секретами.
+- [ ] Проверить Android 9–17, OEM battery policies и VPN coexistence.
+- [ ] Сверить privacy disclosures с наблюдаемыми сетевыми запросами и фактическим хранением данных.
 
-1. Донат-платформа/ссылка не выбрана.
-2. Полный транзитивный аудит лицензий не выполнялся и не заявляется; получатели могут самостоятельно изучить исходники, версии зависимостей и upstream notices.
-3. Device acceptance и packet capture не выполнены; зелёный CI не заменяет эти проверки.
-4. Production signing/release readiness необходимо подтвердить на актуальном commit и runner перед созданием version tag.
+## P3 — готовность публичного релиза
+
+- [x] Публичный репозиторий, contribution и security documentation.
+- [x] Apache-2.0 для допустимых first-party файлов; границы сторонних лицензий описаны.
+- [x] Main CI собирает Debug APK и проверяет native payload integrity.
+- [x] PR validation работает на GitHub-hosted runner, а не на постоянном maintainer runner.
+- [x] Protected v* tag ruleset активен.
+- [x] Tag-triggered production Release workflow собирает, подписывает и проверяет APK.
+- [x] SBOM generation и транзитивные license-inventory gates удалены из default CI/release.
+- [ ] Проверить production environment secrets и наличие offline backup signing key до первого релиза.
+- [ ] Выполнить первый production-signed Release build и сверить signer fingerprint.
+- [ ] Установить подписанный APK и проверить in-place update поверх предыдущей установки с тем же ключом.
+- [ ] Завершить device acceptance и gateway packet capture.
+- [ ] Опубликовать privacy notice по результатам фактических проверок.
+- [ ] Подготовить пользовательский changelog и release notes.
+
+## Политика релиза
+
+Не создавать v* tag до завершения P1 network acceptance и publication checklist. Успешный CI подтверждает прохождение настроенных автоматических проверок, но не доказывает работу Tor transports на физическом устройстве, отсутствие утечек или доступность production signing secrets.
