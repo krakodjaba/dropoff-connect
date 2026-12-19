@@ -1,97 +1,110 @@
-# Сборка, подпись и выпуск DROP//OFF Connect
+# Build, signing and release engineering
 
-## 1. Debug CI
+The production tag workflow is already present. The first signed release run remains the operational acceptance test.
 
-Обычная сборка выполняется на Windows 10/11 x64 с JDK 21 и Android SDK Platform API 37.1:
+## 1. Build matrix
 
-```powershell
-.\scripts\build-ui.ps1
-```
+| Trigger | Workflow | Runner | Output |
+|---|---|---|---|
+| PR targeting \`main\` | \`.github/workflows/release-pr-validation.yml\` | GitHub-hosted Ubuntu | PowerShell syntax validation and Debug APK build |
+| Push to \`main\` | \`.github/workflows/android-ci.yml\` | Self-hosted Windows x64 runner \`TWS-Connect\` | Unit tests, Debug APK, native integrity and CI artifact |
+| Push of protected \`v*\` tag | \`.github/workflows/android-release.yml\` | Self-hosted Windows x64 runner, \`production\` environment | Production-signed Release APK and GitHub Release |
 
-Скрипт запускает unit tests, собирает Debug APK и проверяет Arti/Lyrebird native payload. Workflow `.github/workflows/android-ci.yml` выполняется на self-hosted Windows X64 runner. Debug APK и минимальные build metadata загружаются как Actions artifact. Debug APK не является production Release.
+The trusted main CI runner is persistent and must remain isolated from personal files and unrelated workloads. PR code is validated on GitHub-hosted infrastructure. Do not add untrusted PR execution to the persistent self-hosted runner.
 
-## 2. Production signing key
+## 2. Local Debug build
 
-Для sideload distribution используется один постоянный production PKCS12 keystore. Не генерируйте новый ключ для каждого релиза: Android не позволит установить обновление поверх существующей установки при смене сертификата подписи.
+Requirements: Windows 10/11 x64, JDK 21, Android SDK Platform API 37.1 and Platform Tools, and internet access for uncached Gradle distributions/dependencies.
 
-Keystore хранится вне Git и передаётся workflow через GitHub Actions Secrets. Runner временно материализует его в `RUNNER_TEMP` и удаляет в cleanup step. Не помещайте keystore, пароли или private keys в репозиторий, release assets, Actions artifacts или build cache.
+    .\scripts\build-ui.ps1
 
-Создание ключа и настройка secrets выполняются владельцем проекта:
+This script runs unit tests, assembles Debug APK and verifies the pinned Arti/Lyrebird native payload. Gradle also verifies the bundled libXray AAR. The normal packaging path uses checked-in/pinned ARM64 binaries; rebuilding Arti or Lyrebird intentionally requires native toolchains.
 
-```powershell
-gh auth login
-.\scripts\setup-release-signing.ps1
-```
+## 3. Production signing identity
 
-Скрипт создаёт PKCS12 keystore, экспортирует публичный сертификат, проверяет keystore и загружает signing secrets. Сделайте минимум две зашифрованные offline-копии keystore и пароля в раздельных защищённых местах. GitHub Secret не является backup.
+The app uses a stable production PKCS12 keystore. Do not generate a new key for every release: Android rejects an in-place update if the signing certificate changes for the same application ID.
 
-## 3. GitHub production environment
+The release workflow expects these environment-scoped secrets in GitHub Settings → Environments → production:
 
-Перед первым релизом вручную настройте GitHub Settings → Environments → `production`:
-- required reviewer;
-- ограничения deployment;
-- доступ signing secrets только production workflow;
-- tag ruleset для `v*`, запрещающий force-update и удаление тегов.
+| Secret | Purpose |
+|---|---|
+| \`DROP_OFF_KEYSTORE_BASE64\` | Base64-encoded PKCS12 keystore |
+| \`DROP_OFF_KEYSTORE_PASSWORD\` | Keystore password |
+| \`DROP_OFF_KEY_ALIAS\` | Signing key alias |
+| \`DROP_OFF_KEY_PASSWORD\` | Private-key password |
+| \`DROP_OFF_SIGNING_CERT_SHA256\` | Expected SHA-256 fingerprint of signing certificate |
 
-Управление environment protection rules и secrets не входит в автоматизацию этого репозитория.
+The private keystore is materialized only in runner \`RUNNER_TEMP\`. Gradle receives the file path and signing variables through the job environment. The workflow checks the APK signature and compares the signer fingerprint to the pinned secret. The temporary keystore is deleted in an always-run cleanup step.
 
-## 4. Release build
+A bootstrap script exists at \`scripts/setup-release-signing.ps1\`. It creates a new key and uploads secrets with GitHub CLI. **Do not rerun it if the permanent production keystore already exists.** Choosing a new directory can create a different signing identity. Keep at least two encrypted offline backups of the PKCS12 file and its password. GitHub Secrets are not a backup.
 
-Локальный проверочный запуск после настройки signing environment:
+Secret values are not readable through the repository API. A successful production release run is the definitive operational check that environment, runner and secrets are correctly configured.
 
-```powershell
-.\scripts\release.ps1
-```
+## 4. GitHub environment and tag protection
 
-Скрипт требует signing variables и keystore, запускает unit tests, проверяет JUnit XML, собирает Release APK через `:app:verifyReleaseApkNativeIntegrity`, проверяет подпись через `apksigner` и создаёт SHA-256 sidecar. Без signing credentials production Release должен завершаться ошибкой. Debug CI не требует production credentials.
+The release job declares GitHub Actions environment \`production\`. Its environment-scoped secrets are not available to PR validation or ordinary main CI.
 
-## 5. Tag-driven publication
+The repository has an active tag ruleset named **Protect production version tags** for \`refs/tags/v*\`. It blocks tag deletion, updates and non-fast-forward changes. Tags are immutable release references; do not move or reuse a published version tag.
 
-Workflow: `.github/workflows/android-release.yml`.
+Before the first release, verify in repository Settings → Environments → production that the environment exists, contains the five secrets above, deployment restrictions allow intended \`v*\` release tags, runner access matches project policy, and the signing keystore/password have encrypted offline backups.
 
-Tag должен соответствовать `v<versionName>` из `app/build.gradle.kts`. Workflow:
-1. запускается только при push tag `v*`;
-2. использует GitHub environment `production`;
-3. проверяет защиту тега, совпадение tag с текущим main commit и versionName;
-4. проверяет JDK/Android SDK;
-5. временно материализует signing keystore;
-6. готовит Xray-core source archive с точным pinned MPL-2.0 commit и notices bundle;
-7. собирает Release APK и проверяет native payload, подпись и signer fingerprint;
-8. создаёт draft GitHub Release, загружает APK, source, notices и checksums, затем публикует Release;
-9. удаляет временный keystore.
+The connector cannot inspect secret values. Never paste them into Issues, PRs, logs or chat.
 
-Workflow не создаёт tag автоматически. Tag создаёт владелец после проверки изменений, прохождения CI и device acceptance.
+## 5. Version and tag rules
 
-## 6. SBOM и license inventory policy
+Gradle defines the app version in \`app/build.gradle.kts\`. The tag must be exactly \`v\` followed by \`versionName\`.
 
-Автоматическая генерация SBOM, транзитивные license inventories, их проверка и human approval **не входят** в Android CI, PR validation или production release gate. В репозитории не заявляется полный SBOM или полный аудит лицензий.
+Current candidate:
 
-При этом сохраняются:
-- исходный код и версии зависимостей;
-- Gradle declarations и wrapper;
-- Cargo.lock, Go module metadata и другие upstream source pins, если они используются сборкой;
-- SHA-256 pins нативных бинарных компонентов;
-- LICENSE/NOTICE/COPYING и checked-in license texts;
-- публичные third-party notices;
-- подготовка pinned Xray-core source archive, необходимая для соответствующей MPL-2.0 source-delivery обязанности.
+    versionName = 0.4.0-p4.3.0-runtime-recovery
+    release tag = v0.4.0-p4.3.0-runtime-recovery
 
-Наличие отдельных license texts или notices не является утверждением о полном анализе всех транзитивных зависимостей. Не описывайте эти материалы как exhaustive inventory, SBOM или legal audit.
+This is a prerelease candidate, not a stable \`v0.4.0\` release. Do not tag it until device acceptance and the publication checklist are complete.
 
-## 7. Release assets
+A release tag must point to the exact current \`main\` commit. If \`main\` advances after tag creation, the workflow rejects the tag. Create the tag only after all main CI checks are green and the source commit is frozen for release.
 
-Успешный GitHub Release должен содержать:
-- production-signed APK;
-- SHA-256 sidecar и `SHA256SUMS.txt`;
-- `BUILD-MANIFEST.txt` с source commit, tag, workflow и signer fingerprint;
-- DROP//OFF source archive;
-- `THIRD_PARTY_NOTICES.md` и относящиеся к распространению license materials;
-- Xray-core source archive точного pinned commit под MPL-2.0.
+Example procedure after approval:
 
-## 8. Запреты
+    git checkout main
+    git pull --ff-only origin main
+    git status --short
+    git rev-parse HEAD
+    git tag -a v0.4.0-p4.3.0-runtime-recovery -m "DROP//OFF Connect 0.4.0-p4.3.0-runtime-recovery"
+    git push origin v0.4.0-p4.3.0-runtime-recovery
 
-- Не публиковать Debug APK как production.
-- Не коммитить keystore, passwords, private keys или signing properties.
-- Не менять signing key без плана миграции.
-- Не создавать tag до прохождения CI, device acceptance и настройки production environment.
-- Не заявлять полный SBOM или полный license audit.
-- Не считать успешный CI доказательством no-leak или работоспособности всех Tor топологий.
+Do not run this example until the candidate is approved for release.
+
+## 6. Release workflow
+
+Workflow: \`.github/workflows/android-release.yml\`.
+
+It starts only on a pushed \`v*\` tag; checks tag format/protection, exact current main commit and Gradle versionName; verifies JDK 21 and Android SDK Platform API 37.1; prepares the pinned Xray-core source archive and notices; materializes the PKCS12 keystore in runner temp; runs unit tests and Release build; verifies native payload in the APK; verifies APK signature with \`apksigner\`; compares signer certificate SHA-256; creates checksum files, build manifest and source/notices assets; creates a draft GitHub Release, uploads assets and publishes it; then removes temporary signing material.
+
+Gradle Release packaging fails closed if signing environment variables or the keystore file are absent. An unsigned Release APK must not be produced.
+
+## 7. Expected release assets
+
+- \`dropoff-connect-release.apk\` — production-signed APK;
+- \`dropoff-connect-release.apk.sha256\` and \`SHA256SUMS.txt\`;
+- \`BUILD-MANIFEST.txt\` — repository, tag, version, source commit, signing fingerprint and workflow run;
+- \`dropoff-connect-source.zip\`;
+- \`THIRD_PARTY_NOTICES.md\` and first-party license text;
+- pinned Xray-core MPL-2.0 source archive and checksum.
+
+Debug APKs are not uploaded to production Releases.
+
+## 8. SBOM and license inventory policy
+
+Automated SBOM generation, transitive license inventories and related blocking approval gates are intentionally absent from PR validation, main CI and production release. The project does not claim a complete SBOM or complete transitive dependency license audit.
+
+The repository retains dependency declarations/versions, wrapper configuration, available lock/source metadata, native/AAR hash pins, source files and known LICENSE/NOTICE materials. The pinned Xray-core source-delivery step remains. These materials are not an exhaustive dependency audit.
+
+## 9. Release safety rules
+
+- Never commit a keystore, private key, signing password or signing properties.
+- Never upload private signing material as a workflow artifact or release asset.
+- Never rotate the signing key without an explicit Android update/migration plan.
+- Never reuse, move or delete a protected release tag.
+- Never publish a Debug APK as a production build.
+- Never create a version tag before main CI and device acceptance are complete.
+- Never describe green CI as proof of leak-free behavior.

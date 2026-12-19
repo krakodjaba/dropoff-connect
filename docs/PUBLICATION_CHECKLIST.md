@@ -1,56 +1,61 @@
-# Чек-лист подготовки к публикации
+# Publication readiness checklist
 
-## Репозиторий и сообщество
+This checklist separates repository/CI readiness from approval to distribute a production APK.
 
-- [x] Русскоязычный README, архитектура и план работ.
-- [x] CONTRIBUTING, SECURITY и шаблоны Issue/PR.
-- [x] Добавлен корневой LICENSE Apache-2.0 для first-party code; границы лицензии описаны в README и THIRD_PARTY_NOTICES.
-- [ ] Перевести репозиторий из private в public после утверждения лицензии и release policy.
-- [ ] Включить GitHub Discussions.
-- [ ] Включить GitHub Private Vulnerability Reporting.
-- [x] Добавлен CODEOWNERS.
-- [ ] Настроить branch protection для main: PR review, обязательный CI check, запрет force-push и удаления.
-- [ ] Подключить Dependabot/Renovate и проверку уязвимостей зависимостей.
-- [ ] Определить официальный канал поддержки и правила донатов.
-- [ ] Добавить публичную дорожную карту и release cadence.
+## Repository and engineering
 
-## Качество и безопасность
+- [x] Public repository \`krakodjaba/dropoff-connect\` uses \`main\` as default branch.
+- [x] README, architecture, contribution and security documentation are present.
+- [x] Apache-2.0 is present for eligible first-party files; third-party boundaries are documented.
+- [x] CI on pushes to \`main\` runs on the dedicated Windows x64 runner.
+- [x] PR validation runs on GitHub-hosted Ubuntu, not the persistent maintainer runner.
+- [x] Main CI verifies unit tests, Debug APK assembly and native payload integrity.
+- [x] Latest verified main CI is green: [#50527304454](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454).
+- [x] PR release-tooling validation is green: [#50526266367](https://github.com/krakodjaba/dropoff-connect/actions/runs/50526266367).
+- [x] Active tag ruleset protects \`refs/tags/v*\` against deletion, updates and non-fast-forward changes.
+- [x] Tag-triggered production release workflow is present.
+- [ ] Configure/verify branch protection and required status checks for \`main\`; the connector cannot read the branch-protection endpoint.
+- [ ] Confirm production environment restrictions and availability of all five signing secrets in repository Settings.
 
-- [x] Unit tests прошли на self-hosted TWS (run #50312136902).
-- [x] Debug APK собран, SHA-256 проверен, APK Signature Scheme v2 подтверждена.
-- [ ] P4.3.0 smoke test на физическом Android-устройстве — ADB runner не обнаружил подключённого устройства.
-- [ ] Packet capture: Tor Direct, Proxy → Tor, Tor → Proxy, VLESS без Tor.
-- [ ] IPv4/IPv6, DNS, Wi-Fi/cellular handover и fail-closed fault injection.
-- [ ] Проверка Arti/Lyrebird child process cleanup после аварийного сброса.
-- [x] Первичная инвентаризация прямых зависимостей и upstream-лицензий; см. docs/THIRD_PARTY_NOTICES.md.
-- [x] Автоматическая генерация и проверка SBOM удалены из стандартного CI и production release workflow.
-- [x] Необязательный native dependency-analysis workflow оставлен для ручного исследования; он не является release gate.
-- [x] Удалены транзитивные license inventory и digest-bound human approval из release gates. Полный аудит лицензий не заявляется.
-- [x] Добавлен экран приложения «Открытые лицензии»; Gradle вкладывает известные license assets в APK, Release integrity task проверяет их наличие.
-- [x] Сохранены checked-in LICENSE/NOTICE assets, экран «Открытые лицензии» и notices-bundle preparation; release workflow не требует сгенерированных inventories.
-- [x] Release workflow формирует pinned Xray-core source archive и SHA-256 рядом с MPL-2.0 notices.
-- [ ] Проверка redaction логов и отсутствие секретов в artifacts.
-- [ ] Privacy notice: какие данные остаются локально, какие передаются провайдеру.
+## Signing and release pipeline
 
-## Релиз
+- [x] Gradle Release packaging fails closed without production signing credentials.
+- [x] Production PKCS12 signing bootstrap script exists.
+- [x] Release workflow materializes keystore in runner temp and removes it after the job.
+- [x] Release workflow verifies APK signature and pins signer certificate SHA-256.
+- [x] Release workflow checks tag protection, exact main commit and versionName equality.
+- [x] Release workflow prepares APK, checksums, manifest, source archive and notices/source-delivery material.
+- [ ] Confirm two encrypted offline backups of the permanent keystore and its password.
+- [ ] Execute the first production-signed Release build and verify resulting signer fingerprint.
+- [ ] Install the production-signed APK and verify in-place update over the previous installation.
+- [ ] Prepare and approve changelog/release notes for the first public APK.
 
-- [x] Добавлен локальный signing bootstrap и загрузка keystore в GitHub Actions Secrets.
-- [x] Создан постоянный production keystore v2, fingerprint закреплён, пять signing secrets загружены в `production` environment. [ ] Подтвердить две зашифрованные offline backup-копии keystore и паролей.
-- [x] Добавлен tag-triggered Release workflow с production environment и certificate fingerprint pin.
-- [x] `production` environment ограничен тегами `v*`; tag ruleset активен и блокирует update/delete. Required reviewers намеренно отключены по решению оператора; администраторский bypass environment оставлен включённым.
-- [ ] Выполнить Release build с production signing на TWS runner.
-- [ ] Проверка подписи, versionCode, SHA-256 и соответствия source commit.
-- [ ] Workflow публикует только Release APK, не Debug APK.
-- [x] SBOM, license inventory и human approval gates удалены из tag workflow.
-- [x] Удалены остаточные SBOM/license inventory workflow, скрипты и вспомогательные файлы. Полный аудит лицензий не заявляется.
-- [ ] Подготовить changelog и release notes. [x] Release workflow генерирует source archive, SHA256SUMS и BUILD-MANIFEST.
-- [ ] Проверка установки/обновления поверх предыдущей версии без потери профилей.
-- [ ] Проверка удаления и миграции данных.
+Do not rerun the signing bootstrap against a new directory if the permanent signing identity already exists. A newly generated key is a different Android signing identity.
 
-## Открытые решения владельца
+## Device and network acceptance
 
-1. Донат-платформа и ссылка.
-2. Разрешить ли GitHub Discussions и кто будет модератором.
-3. Политика поддержки старых Android/API и периодичность релизов.
+- [ ] Install on a physical Android device and verify fresh install.
+- [ ] Verify upgrade without clearing app data.
+- [ ] VLESS/Hysteria2 without Tor.
+- [ ] Tor Direct.
+- [ ] Proxy → Tor.
+- [ ] Tor → Proxy.
+- [ ] Vanilla Bridge, obfs4, Snowflake and WebTunnel.
+- [ ] IPv4/IPv6 and DNS behavior.
+- [ ] Wi-Fi/cellular handover and loss of underlay.
+- [ ] Fail-closed behavior under Arti/Lyrebird/Xray/TUN failures.
+- [ ] Gateway packet capture for each critical topology.
+- [ ] Review exported logs and diagnostics for secret leakage.
+- [ ] Publish a privacy notice based on observed behavior.
 
-- [ ] Проверить, что fork PR не исполняется на TWS и что внутренние trusted branches доступны сопровождающим.
+## License and source delivery
+
+- [x] Root LICENSE and known third-party notices are retained.
+- [x] Pinned Xray-core source archive preparation is part of the release workflow.
+- [x] SBOM generation and transitive license-inventory gates are removed from default CI/release.
+- [x] Documentation explicitly avoids claiming a complete SBOM or full license audit.
+- [ ] Recheck applicable license notices and pinned Xray-core source commit when bundled runtime components change.
+
+## Release decision
+
+A green CI run is not sufficient to authorize a public APK release. Production publication remains blocked until device acceptance, gateway packet capture, signing verification, offline key backup and privacy review are complete.
