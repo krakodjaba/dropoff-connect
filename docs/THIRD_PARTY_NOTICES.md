@@ -1,12 +1,14 @@
-# Реестр сторонних компонентов и лицензий
+# Известные сторонние компоненты и уведомления
 
-Дата проверки: 19 декабря 2026 года. Реестр составлен по зафиксированным версиям исходников DROP//OFF Mobile, build-скриптам и upstream metadata.
+Дата обновления: 19 декабря 2026 года.
 
-**Binary redistribution status: BLOCKED pending successful pipeline validation, official main-branch inventories and human license approval.**
+**Статус документа: информационный, неполный перечень. Полный аудит лицензий и полный SBOM не выполнялись.**
 
-> **Границы проверки.** Этот документ — человекочитаемый обзор, а не полный SBOM и не юридическое заключение. Полный Gradle Release runtime graph формируется CycloneDX Gradle plugin только для `releaseRuntimeClasspath`; отдельный inventory связывает каждый resolved artifact с SHA-256 и извлечёнными LICENSE/NOTICE/COPYING-файлами. Native collector строит транзитивный граф Arti, Lyrebird и libXray. Device acceptance и packet capture отложены только для первого раннего тестового prerelease; перед стабильным публичным выпуском они остаются обязательными.
+Этот документ фиксирует известные runtime-компоненты, версии и upstream license declarations на основании исходников проекта, build-файлов и известных upstream metadata. Он не подтверждает полноту транзитивного графа, не является юридическим заключением и не должен описываться как завершённый аудит лицензий.
 
-`release-pr-validation.yml` запускает native collector на ephemeral GitHub-hosted Windows runner без секретов, затем Gradle SBOM/runtime inventory и подготовку notices bundle на ephemeral Ubuntu runner. Официальный combined evidence (native + Gradle SBOM и license inventories) для релизного commit генерируется вручную workflow `native-sbom.yml` на `main`. `licenses/SBOM/native-direct-components.cdx.json` остаётся только ручным direct inventory и не является полным SBOM. Генераторы создают review queue со статусом `pending-human-review`; они не утверждают лицензии и не создают release approval. Пока полный pipeline не прошёл и человек не утвердил точные digest-bound inventories, подписанный prerelease заблокирован.
+В release-контуре отключены автоматическая генерация/проверка SBOM, автоматическая инвентаризация транзитивных лицензий и связанные с ними блокирующие gates. CI проверяет сборку, тесты и целостность включённых native-бинарников. Release сохраняет LICENSE/NOTICE, известные upstream license texts и pinned Xray-core source archive. Наличие этих материалов не означает, что каждая транзитивная зависимость была проверена.
+
+Версии, dependency declarations, lock-файлы, source pins и исходники остаются в репозитории для самостоятельного исследования. Отдельный workflow native dependency analysis оставлен только как ручной необязательный исследовательский инструмент; его результат не является release gate или подтверждением полного аудита.
 
 ## 1. Встроенные runtime-компоненты
 
@@ -80,37 +82,21 @@ Apache-2.0 **не означает**, что можно удалить чужи�
 
 Если владелец хочет, чтобы изменения собственных файлов проекта обязательно оставались открытыми при распространении, альтернативой будет MPL-2.0 для собственных файлов. Это более взаимная модель, но она не требуется лицензиями текущих сторонних компонентов и не является моей основной рекомендацией.
 
-## 5. Release readiness и обязательные gates
+## 5. Материалы поставки и ограничения
 
-**Текущий статус: BLOCKED.** Генераторы и release gates реализованы, но signed early-testing prerelease разрешается только после успешной проверки полного PR pipeline, генерации официальных inventories на `main`, независимого human license review и digest-bound approval. Сам факт успешной генерации SBOM не является одобрением лицензий.
+- Корневой `LICENSE` относится только к собственным файлам DROP//OFF.
+- `licenses/THIRD_PARTY_NOTICES.md` и отдельные upstream license texts сохраняются в репозитории и включаются в release materials.
+- Xray-core используется через libXray; release packaging прикладывает исходный архив Xray-core по commit из `licenses/xray-core-source.commit` и SHA-256 checksum. Это отдельная поставка исходников для выполнения применимых MPL-2.0 условий.
+- Версии прямых зависимостей остаются в `app/build.gradle.kts`; версии/контент native dependencies фиксируются доступными lock-файлами, source commits и hash pins.
+- В Android APK остаётся экран «Открытые лицензии» и статические LICENSE/NOTICE assets, включённые из репозитория.
 
-### Реализовано в коде
+Автоматическая генерация SBOM и транзитивных license inventories отключена в стандартном CI и production release workflow. Проверка таких inventories и digest-bound human approval больше не являются условиями сборки или публикации.
 
-- [x] Зафиксированы upstream tag commits libXray v26.11.9 и Xray-core v26.11.9; AAR и source archive закреплены SHA-256/commit pins.
-- [x] CycloneDX Gradle plugin 3.6.1 настроен только на `releaseRuntimeClasspath`; неразрешённые runtime dependencies должны завершать генерацию ошибкой.
-- [x] `collectReleaseRuntimeLicenseTexts` рекурсивно извлекает LICENSE/NOTICE/COPYING/UNLICENSE/COPYRIGHT/THIRD-PARTY-NOTICES/PATENTS/AL2.0/LGPL2.1/DEPENDENCIES из resolved Release runtime JAR/AAR, включая вложенные `classes.jar` и embedded JAR/ZIP, сохраняет artifact/file SHA-256 и копирует тексты в APK assets.
-- [x] Добавлена отдельная Gradle-задача проверки полного runtime artifact set и SHA-256; APK verifier дополнительно проверяет packaged assets.
-- [x] Реализован Arti collector: `cargo metadata --locked`, CycloneDX для `aarch64-linux-android` и точный feature set `tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite`; Cargo.lock и resolved graph фиксируются.
-- [x] Для Lyrebird 0.10.1 закреплён immutable commit `0332f937b7406783ce894a9e2d300333a82b4790`; collector формирует Android/arm64 Go module graph и отмечает main module.
-- [x] Реализована проверка libXray AAR: pinned SHA-256, inventory shipped `arm64-v8a` payloads, Go build metadata/version/target и отдельная фиксация остальных ABI.
-- [x] Native manifest фиксирует версии Rust/Cargo/Go, Go archive SHA-256, SBOM generators, upstream source pins и binary/AAR hashes.
-- [x] Release gate проверяет SBOM/inventory digests, однозначное соответствие review queue компонентам, лицензионные тексты и root-level copies по SHA-256, first-party Apache-2.0 и human approval.
-- [x] Подготовка notices bundle включает Gradle/native SBOM, license inventories, third-party notices и pinned Xray-core MPL source archive с checksum.
-- [x] В APK добавлен экран «Открытые лицензии»; тексты LICENSE/NOTICE включаются в assets и проверяются после packaging.
+**Ограничение:** полный транзитивный состав зависимостей и применимость каждой лицензии не были независимо проверены. Этот документ и release assets не заявляют о завершённом аудите. Получателям следует изучать исходники, версии зависимостей и upstream notices для своей модели использования и распространения.
 
-### Осталось до signed early-testing prerelease
+Ручной workflow `native-sbom.yml` и collector scripts могут использоваться отдельно для будущего исследования, но не связаны с публикацией Release и не должны трактоваться как approval.
 
-- [ ] Успешно пройти `release-pr-validation.yml`: native collector на ephemeral Windows runner, Gradle runtime SBOM/inventory/hash checks и notices-bundle preparation. Артефакты PR — validation evidence, не release approval.
-- [ ] После merge запустить `native-sbom.yml` на `main`: он генерирует native SBOM, Gradle `releaseRuntimeClasspath` SBOM и runtime license inventory в одном artifact. Сохранить `gradle-runtime.cdx.json`, `gradle-runtime-license-inventory.json`, native SBOM/review queue, inventories и upstream license texts в `licenses/SBOM/`.
-- [ ] Проверить фактический Arti feature-resolved graph, включая наличие/отсутствие LGPL-3.0-only `equix`/`hashx`; при наличии выполнить соответствующие LGPL obligations.
-- [ ] Проверить все Lyrebird Go modules и оба BSD copyright block по exact source files; проверить opaque libXray native payloads и все компоненты без license metadata.
-- [ ] Проверить каждый Release runtime component без embedded license file по upstream POM/source и зафиксировать обоснование.
-- [ ] Завершить human review: `native-license-review.json` должен иметь `status: approved`, нулевые unknown/unapproved counts и решения по каждому компоненту.
-- [ ] Создать `licenses/RELEASE_APPROVED.md` с реальными reviewer identity и точными SBOM/review/inventory SHA-256. Никакие approval-файлы не генерируются автоматически.
-- [ ] Проверить готовый notices bundle и MPL-2.0 source delivery для Xray-core; подтвердить copyright notices first-party и third-party компонентов.
-- [ ] При необходимости дополнить экран «Открытые лицензии» полными версиями, copyright и upstream-ссылками; это отдельный UX-пункт, не замена внешнему notices bundle.
-
-Device acceptance и packet capture отложены только для первого раннего тестового prerelease. Перед стабильным публичным выпуском они обязательны.
+Device acceptance, packet capture и privacy/operational validation — отдельные инженерные проверки. Удаление SBOM/license inventory gates не означает, что эти проверки выполнены.
 
 ## 6. Проверенные upstream-источники
 
