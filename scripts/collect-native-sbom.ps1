@@ -273,8 +273,8 @@ $cargoRawMetadata = $cargoJsonSerializer.DeserializeObject(
     (Get-Content -LiteralPath $artiMetadataRawPath -Raw)
 )
 if (-not ($cargoRawMetadata -is [System.Collections.IDictionary]) -or
-    -not $cargoRawMetadata.Contains('resolve') -or
-    -not $cargoRawMetadata.Contains('packages')) {
+    -not $cargoRawMetadata.ContainsKey('resolve') -or
+    -not $cargoRawMetadata.ContainsKey('packages')) {
     throw 'Cargo metadata JSON has an unexpected top-level structure.'
 }
 
