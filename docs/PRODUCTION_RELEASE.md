@@ -61,7 +61,7 @@ The release job uses `[self-hosted, Windows, X64]`. Confirm `TWS-Connect` is onl
 - Android SDK Build Tools including `apksigner`;
 - network access to GitHub and the configured Gradle/Maven repositories.
 
-The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. PR code is validated by `release-pr-validation.yml` on an ephemeral GitHub-hosted Ubuntu runner with read-only repository permissions and no secrets. The optional `native-sbom.yml` workflow is manually dispatched for research only; it is not a dependency of CI or production release.
+The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. PR code is validated by `release-pr-validation.yml` on an ephemeral GitHub-hosted Ubuntu runner with read-only repository permissions and no secrets. There is no SBOM/license inventory workflow in the maintained CI or release configuration.
 
 ## Production signing secrets
 
@@ -133,4 +133,4 @@ The workflow creates a draft Release, uploads all assets, and publishes it only 
 
 ## Audit scope disclosure
 
-No complete dependency license audit has been performed. The repository retains dependency declarations, lock-files, source pins, upstream LICENSE/NOTICE texts and source code for independent inspection. Automated SBOM generation, transitive license inventory and digest-bound human approval are intentionally outside the release path.
+No complete dependency license audit has been performed. The repository retains dependency declarations, lock-files, source pins, upstream LICENSE/NOTICE texts and source code for independent inspection. Automated SBOM generation, transitive license inventory, and digest-bound human approval are intentionally not maintained as repository workflows or release prerequisites.
