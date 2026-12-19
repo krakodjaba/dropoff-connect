@@ -701,11 +701,6 @@ try {
     $env:GOSUMDB = $oldGoSumDb
     $env:GOPROXY = $oldGoProxy
     $env:GOTOOLCHAIN = $oldGoToolchain
-    $env:CC = $oldCc
-    $env:CXX = $oldCxx
-    $env:CGO_CFLAGS = $oldCgoCflags
-    $env:CGO_CXXFLAGS = $oldCgoCxxflags
-    $env:CGO_LDFLAGS = $oldCgoLdFlags
 }
 $cyclonedxGoMod = Join-Path $goBin 'cyclonedx-gomod.exe'
 if (-not (Test-Path $cyclonedxGoMod)) { throw "cyclonedx-gomod $cyclonedxGoModVersion was not installed." }
@@ -907,6 +902,11 @@ $lyrebirdLicenseInventorySha256 = Get-CanonicalTextSha256 $lyrebirdLicenseInvent
     $env:GOSUMDB = $oldGoSumDb
     $env:GOPROXY = $oldGoProxy
     $env:GOTOOLCHAIN = $oldGoToolchain
+    $env:CC = $oldCc
+    $env:CXX = $oldCxx
+    $env:CGO_CFLAGS = $oldCgoCflags
+    $env:CGO_CXXFLAGS = $oldCgoCxxflags
+    $env:CGO_LDFLAGS = $oldCgoLdFlags
 }
 
 # Inspect the exact pinned AAR. Go build metadata is used when available; opaque
