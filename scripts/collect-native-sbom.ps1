@@ -53,9 +53,13 @@ function Invoke-CycloneDxChecked([string[]]$Arguments, [string]$Failure) {
     try {
         $env:PATH = "$(Split-Path -Parent $goExe);$previousPath"
         $resolvedGo = Get-Command 'go.exe' -CommandType Application -ErrorAction Stop
-        $resolvedGoPath = [IO.Path]::GetFullPath($resolvedGo.Source)
-        $expectedGoPath = [IO.Path]::GetFullPath($goExe)
-        if (-not [string]::Equals($resolvedGoPath, $expectedGoPath, [StringComparison]::OrdinalIgnoreCase)) {
+        # Both paths are absolute paths created by this script. Avoid .NET
+        # GetFullPath here: the self-hosted Windows runner can expose a
+        # provider-qualified ApplicationInfo.Source that GetFullPath rejects.
+        $resolvedGoPath = [string]$resolvedGo.Source
+        $expectedGoPath = [string]$goExe
+        if ([string]::IsNullOrWhiteSpace($resolvedGoPath) -or
+            -not [string]::Equals($resolvedGoPath.Trim('"'), $expectedGoPath.Trim('"'), [StringComparison]::OrdinalIgnoreCase)) {
             throw "cyclonedx-gomod Go subprocess resolved to '$resolvedGoPath'; expected pinned toolchain '$expectedGoPath'."
         }
         $resolvedGoVersion = (& $resolvedGoPath version 2>&1 | Out-String).Trim()
