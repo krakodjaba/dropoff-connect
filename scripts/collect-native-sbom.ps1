@@ -221,14 +221,25 @@ foreach ($artiArchiveUri in $artiArchiveSources) {
         Remove-Item -LiteralPath $artiSourceArchive -Force
     }
     Write-Host "Downloading pinned Arti source snapshot: $artiArchiveUri"
-    $curlOutput = @(& $curl.Source --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 300 --output $artiSourceArchive --write-out 'http_code=%{http_code}; bytes=%{size_download}; content_type=%{content_type}' $artiArchiveUri 2>&1)
+    $curlOutput = @(& $curl.Source --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 300 --output $artiSourceArchive --write-out 'http_code=%{http_code}|bytes=%{size_download}|content_type=%{content_type}' $artiArchiveUri 2>&1)
     $curlExit = $LASTEXITCODE
     $httpCode = 'unknown'
     $reportedBytes = 'unknown'
     $contentType = 'unknown'
     foreach ($outputLine in $curlOutput) {
         $line = [string]$outputLine
-        if ($line -match 'http_code=(\d{3}); bytes=([0-9.]+); content_type=(.*)    $magic = ''
+        if ($line -match 'http_code=([0-9]{3})[|]bytes=([0-9.]+)[|]content_type=(.*)$') {
+            $httpCode = $Matches[1]
+            $reportedBytes = $Matches[2]
+            $contentType = $Matches[3]
+        } elseif (-not [string]::IsNullOrWhiteSpace($line)) {
+            Write-Host $line
+        }
+    }
+    $archiveSize = if (Test-Path -LiteralPath $artiSourceArchive -PathType Leaf) {
+        (Get-Item -LiteralPath $artiSourceArchive).Length
+    } else { 0 }
+    $magic = ''
     $zipValid = $false
     if ($curlExit -eq 0 -and $archiveSize -ge 100KB) {
         $stream = [IO.File]::OpenRead($artiSourceArchive)
