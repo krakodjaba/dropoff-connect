@@ -71,10 +71,10 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $nativeBom = '.\\licenses\\SBOM\\native-transitive.cdx.json'
-          $nativeReview = '.\\licenses\\SBOM\\native-license-review.json'
-          $gradleBom = '.\\licenses\\SBOM\\gradle-runtime.cdx.json'
-          $gradleInventory = '.\\licenses\\SBOM\\gradle-runtime-license-inventory.json'
+          $nativeBom = '.\licenses\SBOM\native-transitive.cdx.json'
+          $nativeReview = '.\licenses\SBOM\native-license-review.json'
+          $gradleBom = '.\licenses\SBOM\gradle-runtime.cdx.json'
+          $gradleInventory = '.\licenses\SBOM\gradle-runtime-license-inventory.json'
           foreach ($path in @($nativeBom, $nativeReview, $gradleBom, $gradleInventory)) {
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Committed release evidence is missing: $path" }
           }
@@ -86,7 +86,7 @@ jobs:
           if ($gradle.bomFormat -ne 'CycloneDX' -or $gradle.specVersion -ne '1.6' -or @($gradle.components).Count -lt 1) {
             throw 'Committed Gradle CycloneDX SBOM is malformed or empty.'
           }
-          & .\\gradlew.bat :app:verifyReleaseRuntimeArtifactInventory --console=plain
+          & .\gradlew.bat :app:verifyReleaseRuntimeArtifactInventory --console=plain
           if ($LASTEXITCODE -ne 0) { throw 'Committed Gradle runtime inventory does not match the resolved Release graph.' }
 
       - name: Enforce binary redistribution license gate
