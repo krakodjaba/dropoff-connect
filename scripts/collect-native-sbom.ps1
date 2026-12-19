@@ -46,6 +46,29 @@ function Invoke-Checked([string]$Name, [string[]]$Arguments, [string]$Failure) {
     if ($LASTEXITCODE -ne 0) { throw "$Failure (exit $LASTEXITCODE)." }
 }
 
+function Invoke-CycloneDxChecked([string[]]$Arguments, [string]$Failure) {
+    # cyclonedx-gomod invokes `go` through exec.LookPath rather than reusing
+    # the Go executable that installed it. Pin PATH for every generator call.
+    $previousPath = $env:PATH
+    try {
+        $env:PATH = "$(Split-Path -Parent $goExe);$previousPath"
+        $resolvedGo = Get-Command 'go.exe' -CommandType Application -ErrorAction Stop
+        $resolvedGoPath = [IO.Path]::GetFullPath($resolvedGo.Source)
+        $expectedGoPath = [IO.Path]::GetFullPath($goExe)
+        if (-not [string]::Equals($resolvedGoPath, $expectedGoPath, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "cyclonedx-gomod Go subprocess resolved to '$resolvedGoPath'; expected pinned toolchain '$expectedGoPath'."
+        }
+        $resolvedGoVersion = (& $resolvedGoPath version 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $resolvedGoVersion -notmatch "go$([regex]::Escape($goVersion))\b") {
+            throw "cyclonedx-gomod Go subprocess version mismatch: $resolvedGoVersion"
+        }
+        Write-Host "cyclonedx-gomod subprocess Go: $resolvedGoVersion ($resolvedGoPath)"
+        Invoke-Checked $cyclonedxGoMod $Arguments $Failure
+    } finally {
+        $env:PATH = $previousPath
+    }
+}
+
 function Get-Sha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
@@ -860,7 +883,7 @@ if (@($moduleLicenseInventory | Where-Object { $_.isMainModule }).Count -ne 1) {
 }
 $lyrebirdLicenseInventorySha256 = Get-CanonicalTextSha256 $lyrebirdLicenseInventoryPath
 
-        Invoke-Checked $cyclonedxGoMod @(
+        Invoke-CycloneDxChecked @(
             'app', '-licenses', '-json', '-output', $lyrebirdBom,
             '-output-version', '1.6', '-main', './cmd/lyrebird', $lyrebirdRoot
         ) 'cyclonedx-gomod failed for Lyrebird Android/arm64 application'
@@ -974,7 +997,7 @@ foreach ($nativeFile in $aarNativeFiles) {
             throw "libXray native object $($nativeFile.Name) does not attest main module version $libXrayVersion."
         }
         $binaryBom = Join-Path $OutputDirectory ("libxray-" + $nativeFile.BaseName + '.cdx.json')
-        Invoke-Checked $cyclonedxGoMod @(
+        Invoke-CycloneDxChecked @(
             'bin', '-licenses', '-json', '-output', $binaryBom,
             '-output-version', '1.6', '-version', $libXrayVersion, $nativeFile.FullName
         ) "cyclonedx-gomod could not inspect $($nativeFile.Name)"
