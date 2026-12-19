@@ -4,17 +4,17 @@ This checklist separates repository/CI readiness from approval to distribute a p
 
 ## Repository and engineering
 
-- [x] Public repository \`krakodjaba/dropoff-connect\` uses \`main\` as default branch.
+- [x] Public repository `krakodjaba/dropoff-connect` uses `main` as default branch.
 - [x] README, architecture, contribution and security documentation are present.
 - [x] Apache-2.0 is present for eligible first-party files; third-party boundaries are documented.
-- [x] CI on pushes to \`main\` runs on the dedicated Windows x64 runner.
+- [x] CI on pushes to `main` runs on the dedicated Windows x64 runner.
 - [x] PR validation runs on GitHub-hosted Ubuntu, not the persistent maintainer runner.
 - [x] Main CI verifies unit tests, Debug APK assembly and native payload integrity.
 - [x] Latest verified main CI is green: [#50527304454](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454).
 - [x] PR release-tooling validation is green: [#50526266367](https://github.com/krakodjaba/dropoff-connect/actions/runs/50526266367).
-- [x] Active tag ruleset protects \`refs/tags/v*\` against deletion, updates and non-fast-forward changes.
+- [x] Active tag ruleset protects `refs/tags/v*` against deletion, updates and non-fast-forward changes.
 - [x] Tag-triggered production release workflow is present.
-- [ ] Configure/verify branch protection and required status checks for \`main\`; the connector cannot read the branch-protection endpoint.
+- [ ] Configure/verify branch protection and required status checks for `main`; the connector cannot read the branch-protection endpoint.
 - [ ] Confirm production environment restrictions and availability of all five signing secrets in repository Settings.
 
 ## Signing and release pipeline

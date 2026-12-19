@@ -1,10 +1,10 @@
 # DROP//OFF Connect — architecture
 
-**Baseline:** P4.3.0 Runtime Recovery candidate, \`versionCode 20\`, Android application ID \`digital.dropoff.mobile\`. This document describes the current source architecture and CI/release design; it does not certify runtime behavior on physical devices.
+**Baseline:** P4.3.0 Runtime Recovery candidate, `versionCode 20`, Android application ID `digital.dropoff.mobile`. This document describes the current source architecture and CI/release design; it does not certify runtime behavior on physical devices.
 
 ## 1. Product scope and platform boundary
 
-DROP//OFF Connect is an Android VPN client combining Android \`VpnService\` as the single owner of the device TUN, Xray through the bundled libXray Android AAR, Tor through the Arti ARM64 executable, Lyrebird as a managed pluggable-transport helper, and a Jetpack Compose UI.
+DROP//OFF Connect is an Android VPN client combining Android `VpnService` as the single owner of the device TUN, Xray through the bundled libXray Android AAR, Tor through the Arti ARM64 executable, Lyrebird as a managed pluggable-transport helper, and a Jetpack Compose UI.
 
 Xray, Arti and Lyrebird are not separate Android VPN applications. The app does not create arbitrary Linux network namespaces or independent kernel network identities. The system VPN indicator and Android VPN notification remain visible to the platform.
 
@@ -25,16 +25,16 @@ Xray, Arti and Lyrebird are not separate Android VPN applications. The app does 
 
 | Area | Responsibility |
 |---|---|
-| \`MainActivity\`, \`ui/DropOffApp.kt\` | Compose UI, navigation and user interaction |
-| \`ui/MainViewModel.kt\` | Profiles, selected node, settings, Observatory and connection commands |
-| \`vpn/DropOffVpnService.kt\` | Foreground VPN service, TUN lifecycle and runtime orchestration |
-| \`vpn/RuntimeStopCoordinator.kt\` | Bounded Xray/Arti shutdown coordination |
-| \`core/LibXrayBridge.kt\`, \`core/XrayConfigFactory.kt\` | libXray integration and Xray configuration |
-| \`tor/ArtiRuntime.kt\` | Arti executable lifecycle, SOCKS endpoint and transport integration |
-| \`data/SecureStore.kt\` | Local secret storage |
-| \`data/SubscriptionParser.kt\`, \`SubscriptionHttpClient.kt\` | Node/subscription import and refresh |
-| \`diagnostics/ObservatoryProbeEngine.kt\` | Preflight probes and node measurements |
-| \`diagnostics/RuntimeLogStore.kt\` | Bounded local diagnostic log |
+| `MainActivity`, `ui/DropOffApp.kt` | Compose UI, navigation and user interaction |
+| `ui/MainViewModel.kt` | Profiles, selected node, settings, Observatory and connection commands |
+| `vpn/DropOffVpnService.kt` | Foreground VPN service, TUN lifecycle and runtime orchestration |
+| `vpn/RuntimeStopCoordinator.kt` | Bounded Xray/Arti shutdown coordination |
+| `core/LibXrayBridge.kt`, `core/XrayConfigFactory.kt` | libXray integration and Xray configuration |
+| `tor/ArtiRuntime.kt` | Arti executable lifecycle, SOCKS endpoint and transport integration |
+| `data/SecureStore.kt` | Local secret storage |
+| `data/SubscriptionParser.kt`, `SubscriptionHttpClient.kt` | Node/subscription import and refresh |
+| `diagnostics/ObservatoryProbeEngine.kt` | Preflight probes and node measurements |
+| `diagnostics/RuntimeLogStore.kt` | Bounded local diagnostic log |
 
 ## 3. Data and profile model
 
@@ -56,7 +56,7 @@ Sensitive node credentials and subscription URLs are stored through AES-GCM usin
 1. The ViewModel validates the selected profile/node and prevents conflicting runtime operations.
 2. Observatory performs preflight checks and optional node selection.
 3. The app generates Xray configuration, including routing, DNS, outbounds and topology-specific dialer relationships.
-4. Android starts the foreground \`DropOffVpnService\`.
+4. Android starts the foreground `DropOffVpnService`.
 5. The service establishes the TUN and starts Xray through libXray.
 6. For Tor modes, the service starts Arti and, when needed, Lyrebird.
 7. Health monitoring starts and the UI receives runtime state after required startup conditions are satisfied.
@@ -78,7 +78,7 @@ These are intended routing paths, not proof of correct packet behavior. Each mod
 
 ### Socket protection and underlay
 
-The app must allow its proxy/Tor runtime to reach the underlay without recursively routing transport sockets into the TUN. Xray sockets use Android \`VpnService.protect()\`. Routing policy and process lifecycle must preserve this separation during connect, disconnect, network handover and failure recovery.
+The app must allow its proxy/Tor runtime to reach the underlay without recursively routing transport sockets into the TUN. Xray sockets use Android `VpnService.protect()`. Routing policy and process lifecycle must preserve this separation during connect, disconnect, network handover and failure recovery.
 
 ### Shutdown and failure recovery
 
@@ -90,7 +90,7 @@ Lyrebird child cleanup, startup rollback and repeated connection after failure s
 
 ## 5. Routing, DNS and Observatory
 
-- \`VpnService.Builder\` configures the TUN and per-app routing.
+- `VpnService.Builder` configures the TUN and per-app routing.
 - ALL, ONLY_SELECTED and EXCLUDE_SELECTED modes have distinct inclusion semantics.
 - Advanced routing rules are validated before application.
 - Mandatory Tor hops must not silently degrade to direct connection when the required hop fails.
@@ -100,13 +100,13 @@ Lyrebird child cleanup, startup rollback and repeated connection after failure s
 
 ## 6. Native payload and integrity
 
-The app targets only \`arm64-v8a\`.
+The app targets only `arm64-v8a`.
 
 | Component | Version | Packaging |
 |---|---:|---|
 | libXray / Xray-core | v26.11.9 | Bundled Android AAR |
-| Arti | 2.9.0 | ARM64 Android PIE executable stored as \`libarti.so\` |
-| Lyrebird | 0.10.1 | ARM64 Android PIE executable stored as \`liblyrebird.so\` |
+| Arti | 2.9.0 | ARM64 Android PIE executable stored as `libarti.so` |
+| Lyrebird | 0.10.1 | ARM64 Android PIE executable stored as `liblyrebird.so` |
 
 Arti and Lyrebird files are pinned using SHA-256 Git blob identifiers. Gradle checks source binaries and checks that packaged APK entries match the pins. The build also verifies ARM64 ELF headers. The libXray AAR and upstream archive are pinned by SHA-256.
 
@@ -134,17 +134,17 @@ See [SECURITY_MODEL.md](docs/SECURITY_MODEL.md) and [FAIL_CLOSED_TEST_PLAN.md](d
 
 ### Pull request validation
 
-\`.github/workflows/release-pr-validation.yml\` runs on GitHub-hosted Ubuntu for PRs targeting \`main\`. It validates release-related PowerShell script syntax and assembles a Debug APK. Untrusted PR code is not executed on the persistent Windows runner and receives no production signing secrets.
+`.github/workflows/release-pr-validation.yml` runs on GitHub-hosted Ubuntu for PRs targeting `main`. It validates release-related PowerShell script syntax and assembles a Debug APK. Untrusted PR code is not executed on the persistent Windows runner and receives no production signing secrets.
 
 ### Main branch CI
 
-\`.github/workflows/android-ci.yml\` runs on pushes to \`main\` and manual dispatch on \`main\`. It uses the dedicated self-hosted Windows x64 runner and verifies JDK 21 and Android SDK Platform API 37.1, PowerShell script syntax, Gradle unit tests, Debug APK assembly, native source/packaged APK integrity, artifact staging, SHA-256 and build manifest.
+`.github/workflows/android-ci.yml` runs on pushes to `main` and manual dispatch on `main`. It uses the dedicated self-hosted Windows x64 runner and verifies JDK 21 and Android SDK Platform API 37.1, PowerShell script syntax, Gradle unit tests, Debug APK assembly, native source/packaged APK integrity, artifact staging, SHA-256 and build manifest.
 
 The workflow uploads a Debug APK artifact with seven-day retention and stores the five most recent local runner builds. It does not install the APK on a physical device or perform packet capture.
 
 ### Production release
 
-The production workflow is \`.github/workflows/android-release.yml\`. It runs only when a \`v*\` tag is pushed. The tag ruleset is active and protects \`refs/tags/v*\` from deletion, updates and non-fast-forward changes.
+The production workflow is `.github/workflows/android-release.yml`. It runs only when a `v*` tag is pushed. The tag ruleset is active and protects `refs/tags/v*` from deletion, updates and non-fast-forward changes.
 
     Reviewed main commit
       ├─ PR validation
@@ -164,11 +164,11 @@ The workflow uses environment-scoped signing secrets and removes the temporary k
 
 ## 9. Release signing and versioning
 
-Gradle Release packaging is fail-closed: \`packageRelease\` and \`validateSigningRelease\` require all signing environment variables and an existing keystore file. Debug builds do not require production credentials.
+Gradle Release packaging is fail-closed: `packageRelease` and `validateSigningRelease` require all signing environment variables and an existing keystore file. Debug builds do not require production credentials.
 
-The current candidate has \`versionName = 0.4.0-p4.3.0-runtime-recovery\`. The release tag must be exactly \`v0.4.0-p4.3.0-runtime-recovery\` unless the app version is deliberately updated first.
+The current candidate has `versionName = 0.4.0-p4.3.0-runtime-recovery`. The release tag must be exactly `v0.4.0-p4.3.0-runtime-recovery` unless the app version is deliberately updated first.
 
-The signing certificate fingerprint is pinned separately from the keystore and checked against \`apksigner --print-certs\`. Replacing the signing identity breaks normal in-place Android updates for the same package ID. Preserve encrypted offline backups of the PKCS12 keystore and its password.
+The signing certificate fingerprint is pinned separately from the keystore and checked against `apksigner --print-certs`. Replacing the signing identity breaks normal in-place Android updates for the same package ID. Preserve encrypted offline backups of the PKCS12 keystore and its password.
 
 See [RELEASE_ENGINEERING.md](docs/RELEASE_ENGINEERING.md).
 

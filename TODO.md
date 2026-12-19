@@ -4,14 +4,14 @@ Updated: 19 December 2026. Statuses distinguish implemented source behavior from
 
 ## Current baseline
 
-- Repository: \`krakodjaba/dropoff-connect\`.
+- Repository: `krakodjaba/dropoff-connect`.
 - Main baseline: P4.3.0 Runtime Recovery candidate.
-- Android application ID: \`digital.dropoff.mobile\`.
-- versionName: \`0.4.0-p4.3.0-runtime-recovery\`.
-- versionCode: \`20\`.
-- Latest main CI: [run #50527304454 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454), commit \`e27c8abe32b3d3af756f85fbcaae92e1b1dd76b0\`.
+- Android application ID: `digital.dropoff.mobile`.
+- versionName: `0.4.0-p4.3.0-runtime-recovery`.
+- versionCode: `20`.
+- Latest main CI: [run #50527304454 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454), commit `e27c8abe32b3d3af756f85fbcaae92e1b1dd76b0`.
 - PR release-tooling validation: [run #50526266367 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50526266367).
-- Protected \`v*\` tag ruleset: active.
+- Protected `v*` tag ruleset: active.
 - Production-signed GitHub Release: not yet published.
 - Physical-device acceptance and gateway packet capture: pending.
 
@@ -25,7 +25,7 @@ Implemented in the current source candidate:
 - [x] Keep selected profile stable when adding a new HTTPS subscription.
 - [x] Update an existing subscription group only after successful fetch and parse.
 - [x] Preserve existing nodes after failed subscription refresh.
-- [x] Hysteria2 endpoint extraction from \`settings.servers\`.
+- [x] Hysteria2 endpoint extraction from `settings.servers`.
 - [x] Runtime stop coordination for Xray and Arti.
 - [x] Bounded emergency recovery path for stuck runtime shutdown.
 - [x] Unit tests, Debug APK build and native integrity checks pass in main CI.
@@ -66,7 +66,7 @@ Device acceptance still required:
 - [x] Apache-2.0 for eligible first-party source files; third-party license boundaries documented.
 - [x] Main-branch CI builds Debug APK and verifies native payload integrity.
 - [x] PR validation runs on GitHub-hosted infrastructure, not the persistent maintainer runner.
-- [x] Protected \`v*\` tag ruleset is active.
+- [x] Protected `v*` tag ruleset is active.
 - [x] Tag-triggered production Release workflow builds, signs and verifies APK before publication.
 - [x] SBOM generation and transitive license-inventory gates removed from default CI/release.
 - [ ] Confirm production environment secrets and signing key backup availability before first release.
@@ -78,4 +78,4 @@ Device acceptance still required:
 
 ## Release policy
 
-Do not create a \`v*\` tag until P1 network acceptance and publication checks are complete. A successful CI run proves that configured automated checks passed; it does not prove Tor transports work on a physical device, traffic cannot leak, or production signing secrets are usable.
+Do not create a `v*` tag until P1 network acceptance and publication checks are complete. A successful CI run proves that configured automated checks passed; it does not prove Tor transports work on a physical device, traffic cannot leak, or production signing secrets are usable.

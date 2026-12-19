@@ -13,7 +13,7 @@ Automated SBOM generation, transitive license inventory and their blocking appro
 | Component | Version / pin | Role | Known upstream license |
 |---|---|---|---|
 | libXray Android wrapper | v26.11.9; bundled AAR SHA-256 pinned in Gradle | Android/JNI wrapper for Xray | MIT |
-| Xray-core | v26.11.9; pinned source commit recorded under \`licenses/\` | Proxy engine and routing | MPL-2.0 |
+| Xray-core | v26.11.9; pinned source commit recorded under `licenses/` | Proxy engine and routing | MPL-2.0 |
 | Arti | 2.9.0; ARM64 Android executable | Tor runtime | Apache-2.0 OR MIT |
 | Lyrebird | 0.10.1; ARM64 Android executable | Tor pluggable transports: obfs4, Snowflake, WebTunnel | Upstream source tree includes BSD-2-Clause and BSD-3-Clause notices |
 
@@ -23,7 +23,7 @@ Arti's top-level dual-license declaration does not establish the license of ever
 
 ## 2. Direct Android dependencies
 
-Versions below reflect current \`app/build.gradle.kts\` and root Gradle plugin declarations.
+Versions below reflect current `app/build.gradle.kts` and root Gradle plugin declarations.
 
 | Dependency | Version | Scope | Known license |
 |---|---:|---|---|
@@ -39,8 +39,8 @@ Versions below reflect current \`app/build.gradle.kts\` and root Gradle plugin d
 | AndroidX Lifecycle ViewModel Compose | 2.11.1 | Runtime UI | Apache-2.0 |
 | kotlinx.coroutines-android | 1.11.0 | Runtime | Apache-2.0 |
 | ZXing Core | 3.5.4 | Runtime QR support | Apache-2.0 |
-| JUnit | 4.13.2 | \`testImplementation\` only | EPL-1.0 |
-| org.json | 20261213 | \`testImplementation\` only | Public Domain declaration in upstream metadata |
+| JUnit | 4.13.2 | `testImplementation` only | EPL-1.0 |
+| org.json | 20261213 | `testImplementation` only | Public Domain declaration in upstream metadata |
 
 Compose UI, Foundation, Material and Material3 versions are aligned by the Compose BOM rather than independently pinned in the app module. Test-only dependencies are not expected in the production APK under current Gradle scopes.
 
@@ -60,7 +60,7 @@ NDK, Rust and Go are required only for intentional native component rebuilds. Th
 
 ## 4. First-party license boundary
 
-The root \`LICENSE\` is Apache License 2.0 and applies only to first-party files whose rights belong to the project. It does not relicense libXray, Xray-core, Arti, Lyrebird, AndroidX, Kotlin or other third-party code.
+The root `LICENSE` is Apache License 2.0 and applies only to first-party files whose rights belong to the project. It does not relicense libXray, Xray-core, Arti, Lyrebird, AndroidX, Kotlin or other third-party code.
 
 Retain applicable upstream copyright and license notices when redistributing the app. In particular, preserve the MPL-2.0 source-delivery materials for Xray-core. The project release workflow attaches the pinned Xray-core source archive and notices bundle.
 

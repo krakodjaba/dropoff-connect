@@ -22,21 +22,21 @@
 
 | Property | Current value |
 |---|---|
-| Android application ID | \`digital.dropoff.mobile\` |
-| Candidate version | \`0.4.0-p4.3.0-runtime-recovery\` |
-| versionCode | \`20\` |
+| Android application ID | `digital.dropoff.mobile` |
+| Candidate version | `0.4.0-p4.3.0-runtime-recovery` |
+| versionCode | `20` |
 | minSdk / targetSdk | API 28 / API 36 |
 | compileSdk | Android API 37.1 |
-| Supported ABI | \`arm64-v8a\` |
-| Android Gradle Plugin | \`9.5.3\` |
-| Kotlin Compose plugin | \`2.5.0\` |
-| Gradle Wrapper | \`9.9.4\` |
+| Supported ABI | `arm64-v8a` |
+| Android Gradle Plugin | `9.5.3` |
+| Kotlin Compose plugin | `2.5.0` |
+| Gradle Wrapper | `9.9.4` |
 | JDK for CI/release | JDK 21 |
-| libXray / Xray-core | \`v26.11.9\` |
-| Arti | \`2.9.0\` |
-| Lyrebird | \`0.10.1\` |
+| libXray / Xray-core | `v26.11.9` |
+| Arti | `2.9.0` |
+| Lyrebird | `0.10.1` |
 
-This is a development candidate, not a stable public release. The release tag must match the Gradle version exactly: \`v\` + \`versionName\`.
+This is a development candidate, not a stable public release. The release tag must match the Gradle version exactly: `v` + `versionName`.
 
 ## Build locally (Windows 10/11)
 
@@ -54,25 +54,25 @@ Or run individual Gradle tasks:
     .\gradlew.bat :app:assembleDebug --console=plain
     .\gradlew.bat :app:verifyDebugApkNativeIntegrity --console=plain
 
-The Debug APK is created at \`app\build\outputs\apk\debug\app-debug.apk\`. Debug APKs are for development/testing and are not production release artifacts.
+The Debug APK is created at `app\build\outputs\apk\debug\app-debug.apk`. Debug APKs are for development/testing and are not production release artifacts.
 
 ## CI and release pipeline
 
 | Event | Workflow | Runner | Result |
 |---|---|---|---|
-| PR targeting \`main\` | \`.github/workflows/release-pr-validation.yml\` | GitHub-hosted Ubuntu | PowerShell syntax checks and Debug APK build |
-| Push to \`main\` | \`.github/workflows/android-ci.yml\` | Dedicated self-hosted Windows x64 runner | JDK/SDK checks, PowerShell syntax, unit tests, Debug APK, native integrity, build artifact |
-| Push of protected \`v*\` tag | \`.github/workflows/android-release.yml\` | Dedicated self-hosted Windows x64 runner + \`production\` environment | Signed Release APK, signature/fingerprint verification and GitHub Release |
+| PR targeting `main` | `.github/workflows/release-pr-validation.yml` | GitHub-hosted Ubuntu | PowerShell syntax checks and Debug APK build |
+| Push to `main` | `.github/workflows/android-ci.yml` | Dedicated self-hosted Windows x64 runner | JDK/SDK checks, PowerShell syntax, unit tests, Debug APK, native integrity, build artifact |
+| Push of protected `v*` tag | `.github/workflows/android-release.yml` | Dedicated self-hosted Windows x64 runner + `production` environment | Signed Release APK, signature/fingerprint verification and GitHub Release |
 
 ### Production release trigger
 
-A release starts by pushing a version tag that exactly matches the app's Gradle \`versionName\`. The current candidate would use:
+A release starts by pushing a version tag that exactly matches the app's Gradle `versionName`. The current candidate would use:
 
     v0.4.0-p4.3.0-runtime-recovery
 
 Do not create this tag merely to test CI. Create a release tag only after device acceptance and the publication checklist are complete.
 
-The release workflow rejects a tag unless: (1) it matches the supported version format and exact Gradle \`versionName\`; (2) it points to the exact current \`main\` commit; (3) GitHub reports the tag protected by the active \`v*\` ruleset; (4) production signing secrets are available in the \`production\` environment; and (5) Release build, native integrity, APK signature and pinned signer fingerprint checks pass.
+The release workflow rejects a tag unless: (1) it matches the supported version format and exact Gradle `versionName`; (2) it points to the exact current `main` commit; (3) GitHub reports the tag protected by the active `v*` ruleset; (4) production signing secrets are available in the `production` environment; and (5) Release build, native integrity, APK signature and pinned signer fingerprint checks pass.
 
 The workflow publishes the production-signed APK, SHA-256 checksums, build manifest, source archive, notices and pinned Xray-core source archive. It does not publish the Debug APK.
 
@@ -94,7 +94,7 @@ DROP//OFF does not claim that a normal Android application can hide the system V
 ## Contributing and vulnerability reports
 
 1. Open an Issue before substantial architectural changes.
-2. Create a focused branch from \`main\`.
+2. Create a focused branch from `main`.
 3. Add or update tests.
 4. Run the local build script or relevant Gradle checks.
 5. Open a PR with scope, test evidence and known limitations.
