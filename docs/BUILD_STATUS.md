@@ -56,7 +56,7 @@ Workflow: `.github/workflows/android-ci.yml`.
 - В APK сохранён экран «Открытые лицензии»; Gradle копирует доступные checked-in LICENSE/NOTICE assets.
 - Gradle CycloneDX plugin и автоматическая генерация SBOM удалены из build path.
 - Автоматическая транзитивная license inventory и fail-closed license approval gate удалены из CI и production release workflow.
-- Необязательный native dependency-analysis workflow оставлен для ручного исследования; он не является release prerequisite.
+- Остаточный ручной native dependency-analysis workflow и связанные скрипты удалены; license/SBOM inventory не является release prerequisite.
 - Tag-triggered Release workflow проверяет protected tag, точное совпадение с текущим `main`, signing fingerprint, сборку, native binary integrity и APK signature.
 - Release включает checked-in LICENSE/NOTICE, notices archive и pinned Xray-core source archive. Полный dependency license audit и полный SBOM не заявляются.
 - В рамках этой работы keystore не генерировался; состояние production secrets и environment protection отдельно не проверялось; tag не создан.
