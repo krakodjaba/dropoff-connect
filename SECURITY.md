@@ -1,42 +1,41 @@
-# Политика безопасности
+# Security Policy
 
-## Сообщение об уязвимости
+## Reporting a vulnerability
 
-Не публикуйте детали потенциальной уязвимости в открытом Issue, обсуждении или комментарии к PR.
+Do not disclose suspected vulnerabilities in public Issues, Discussions or pull-request comments.
 
-Предпочтительный канал — GitHub Private Vulnerability Reporting / Security Advisories репозитория:
+The preferred channel is GitHub Private Vulnerability Reporting / Security Advisories for this repository:
 
-https://github.com/krakodjaba/dropoff-mobile-v2/security/advisories/new
+https://github.com/krakodjaba/dropoff-connect/security/advisories/new
 
-Владельцу репозитория необходимо включить Private Vulnerability Reporting в Settings → Code security and analysis. Пока функция не включена, ссылка может быть недоступна; используйте нейтральное Issue без эксплуатационных деталей и запросите приватный канал.
+Private Vulnerability Reporting must be enabled in the repository's **Settings → Security → Code security and analysis**. If the private reporting form is unavailable, open a neutral public Issue without exploit details and request a private contact channel from the maintainer.
 
-Если приватная отправка недоступна, сначала откройте нейтральное Issue без эксплуатационных деталей и запросите приватный канал связи с сопровождающим.
+## What to include
 
-## Что приложить
+- affected version and commit;
+- device model and Android version;
+- minimal reproduction steps;
+- expected and actual behavior;
+- impact assessment and possible mitigations;
+- a minimal proof of concept, if needed to validate the issue.
 
-- затронутую версию и commit;
-- модель устройства и версию Android;
-- минимальные шаги воспроизведения;
-- ожидаемое и фактическое поведение;
-- оценку влияния и возможный обход;
-- минимальный PoC, если он необходим для подтверждения.
+Before sending diagnostics, remove subscription URLs, UUIDs, passwords, bridge lines, private keys, user IP addresses and other secrets. Do not attach an unreviewed diagnostic archive.
 
-Перед отправкой удалите subscription URL, UUID, пароли, bridge lines, приватные ключи, IP-адреса пользователя и другие секреты. Не прикладывайте полный диагностический архив без проверки.
+## Scope of interest
 
-## Область
+In particular:
 
-Особенно важны:
-- обход VPN/TUN и direct fallback при сбое обязательного proxy/Tor hop;
-- утечки DNS, IPv4 или IPv6;
-- ошибки lifecycle Xray, Arti и Lyrebird;
-- раскрытие локальных SOCKS credentials или subscription bearer URL;
-- обход per-app routing и Advanced Routing;
-- повреждение/потеря локальных профилей при импорте;
-- утечки секретов через журналы, экспорт и crash reports;
-- подмена native binaries или нарушение integrity verification.
+- VPN/TUN bypass or direct fallback when a required proxy/Tor hop fails;
+- DNS, IPv4 or IPv6 leaks;
+- Xray, Arti and Lyrebird lifecycle failures;
+- exposure of local SOCKS credentials or subscription bearer URLs;
+- bypass of per-app routing or Advanced Routing;
+- corruption or loss of local profiles during import;
+- secret exposure through logs, exports or crash reports;
+- native binary substitution or integrity-verification failures.
 
-## Обработка
+## Response and disclosure
 
-Сопровождающий подтвердит получение, проверит воспроизводимость и согласует сроки исправления и раскрытия. Не раскрывайте детали до согласованного исправления или публичного advisory.
+The maintainer will acknowledge receipt, assess reproducibility, and coordinate remediation and disclosure timing. Do not publicly disclose details before a fix or coordinated public advisory.
 
-DROP//OFF Mobile находится в активной разработке. Отсутствие известной уязвимости не означает, что приложение прошло независимый аудит.
+DROP//OFF Connect is under active development and has not undergone an independent security audit. The absence of known vulnerabilities is not evidence that the application is vulnerability-free.
