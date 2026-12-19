@@ -9,17 +9,10 @@ updates:
       timezone: Europe/Moscow
     open-pull-requests-limit: 5
 
+  # The root Gradle build config owns the app module. A second /app scan
+  # creates duplicate PRs against app/build.gradle.kts.
   - package-ecosystem: gradle
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
-      time: "08:00"
-      timezone: Europe/Moscow
-    open-pull-requests-limit: 5
-
-  - package-ecosystem: gradle
-    directory: /app
     schedule:
       interval: weekly
       day: monday

@@ -3,7 +3,7 @@
 ## Repository contents
 
 Commit source code, required pinned runtime dependencies, build configuration,
-license texts, SBOM inputs, and documentation only. Do not commit machine-specific
+license texts, notices, and documentation only. Do not commit machine-specific
 configuration, credentials, signing material, ADB identity files, logs, diagnostics,
 packet captures, generated APKs, local archives, or build directories.
 

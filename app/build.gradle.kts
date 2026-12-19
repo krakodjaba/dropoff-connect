@@ -226,7 +226,6 @@ val generateOpenSourceLicenses = tasks.register<Copy>("generateOpenSourceLicense
         into("licenses")
     }
     from(rootProject.file("licenses")) {
-        exclude("SBOM/**")
         include(
             "**/*.txt", "**/*.md",
             "**/LICENSE*", "**/license*", "**/NOTICE*", "**/notice*",

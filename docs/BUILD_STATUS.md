@@ -54,9 +54,9 @@ Workflow: `.github/workflows/android-ci.yml`.
 
 - `ARCHITECTURE.md` описывает runtime, trust boundaries, release flow, signing и license boundaries.
 - В APK сохранён экран «Открытые лицензии»; Gradle копирует доступные checked-in LICENSE/NOTICE assets.
-- Gradle CycloneDX plugin и автоматическая генерация SBOM удалены из стандартного build path.
+- Gradle CycloneDX plugin и автоматическая генерация SBOM удалены из build path.
 - Автоматическая транзитивная license inventory и fail-closed license approval gate удалены из CI и production release workflow.
-- Необязательный native dependency-analysis workflow оставлен для ручного исследования; он не является release prerequisite.
+- Остаточный ручной native dependency-analysis workflow и связанные скрипты удалены; license/SBOM inventory не является release prerequisite.
 - Tag-triggered Release workflow проверяет protected tag, точное совпадение с текущим `main`, signing fingerprint, сборку, native binary integrity и APK signature.
 - Release включает checked-in LICENSE/NOTICE, notices archive и pinned Xray-core source archive. Полный dependency license audit и полный SBOM не заявляются.
 - В рамках этой работы keystore не генерировался; состояние production secrets и environment protection отдельно не проверялось; tag не создан.
@@ -80,7 +80,7 @@ Workflow: `.github/workflows/android-ci.yml`.
 - [ ] Проверить и поддерживать применимые LICENSE/NOTICE для фактически распространяемых компонентов; полный аудит не заявлен.
 - [ ] Проверить актуальность pinned Xray-core source delivery по MPL-2.0.
 - [x] Сохранены root LICENSE, third-party notices, известные upstream license texts и source pins.
-- [x] Удалены SBOM generation, транзитивные license inventory и human-approval gates из стандартного CI/release path.
+- [x] Удалены SBOM generation, транзитивные license inventory и human-approval gates из CI/release path. Остаточный ручной pipeline также удалён.
 - [ ] Privacy notice, основанный на проверке фактических сетевых запросов и локального хранения.
 - [ ] Создать production keystore локально, загрузить Actions secrets, настроить protected `production` environment и проверить offline backup.
 - [ ] Выполнить Release build с production signing и проверить signer fingerprint.
