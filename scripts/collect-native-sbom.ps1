@@ -262,9 +262,88 @@ $artiMetadataArgs = @(
 & cargo @artiMetadataArgs | Set-Content -LiteralPath $artiMetadataRawPath -Encoding UTF8
 if ($LASTEXITCODE -ne 0) { throw 'Cargo metadata failed for the pinned Arti target/features.' }
 # Cargo feature maps can contain case-distinct keys (for example Default/default).
-# -AsHashtable preserves those keys instead of failing PowerShell's case-insensitive
-# PSCustomObject conversion; the collector only reads metadata fields below.
-$artiMetadata = Get-Content -LiteralPath $artiMetadataRawPath -Raw | ConvertFrom-Json -AsHashtable
+# Windows PowerShell 5.1 does not support ConvertFrom-Json -AsHashtable. Parse
+# with JavaScriptSerializer (case-sensitive Dictionary keys), then project only
+# the Cargo metadata fields consumed below into ordinary PowerShell objects.
+Add-Type -AssemblyName System.Web.Extensions
+$cargoJsonSerializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+$cargoJsonSerializer.MaxJsonLength = [int]::MaxValue
+$cargoJsonSerializer.RecursionLimit = 1000
+$cargoRawMetadata = $cargoJsonSerializer.DeserializeObject(
+    (Get-Content -LiteralPath $artiMetadataRawPath -Raw)
+)
+if (-not ($cargoRawMetadata -is [System.Collections.IDictionary]) -or
+    -not $cargoRawMetadata.Contains('resolve') -or
+    -not $cargoRawMetadata.Contains('packages')) {
+    throw 'Cargo metadata JSON has an unexpected top-level structure.'
+}
+
+$cargoPackages = @()
+foreach ($rawPackage in $cargoRawMetadata['packages']) {
+    $cargoDependencies = @()
+    foreach ($rawDependency in $rawPackage['dependencies']) {
+        $cargoDependencies += [pscustomobject]@{
+            name = $rawDependency['name']
+            source = $rawDependency['source']
+            req = $rawDependency['req']
+            kind = $rawDependency['kind']
+            target = $rawDependency['target']
+            optional = $rawDependency['optional']
+            uses_default_features = $rawDependency['uses_default_features']
+            features = @($rawDependency['features'])
+        }
+    }
+    $cargoTargets = @()
+    foreach ($rawTarget in $rawPackage['targets']) {
+        $cargoTargets += [pscustomobject]@{
+            name = $rawTarget['name']
+            kind = @($rawTarget['kind'])
+            crate_types = @($rawTarget['crate_types'])
+        }
+    }
+    $cargoPackages += [pscustomobject]@{
+        id = $rawPackage['id']
+        name = $rawPackage['name']
+        version = $rawPackage['version']
+        source = $rawPackage['source']
+        license = $rawPackage['license']
+        license_file = $rawPackage['license_file']
+        manifest_path = $rawPackage['manifest_path']
+        dependencies = $cargoDependencies
+        targets = $cargoTargets
+    }
+}
+
+$cargoResolvedNodes = @()
+foreach ($rawNode in $cargoRawMetadata['resolve']['nodes']) {
+    $cargoNodeDependencies = @()
+    foreach ($rawDependency in $rawNode['deps']) {
+        $cargoDependencyKinds = @()
+        foreach ($rawKind in $rawDependency['dep_kinds']) {
+            $cargoDependencyKinds += [pscustomobject]@{
+                kind = $rawKind['kind']
+                target = $rawKind['target']
+            }
+        }
+        $cargoNodeDependencies += [pscustomobject]@{
+            name = $rawDependency['name']
+            pkg = $rawDependency['pkg']
+            dep_kinds = $cargoDependencyKinds
+        }
+    }
+    $cargoResolvedNodes += [pscustomobject]@{
+        id = $rawNode['id']
+        deps = $cargoNodeDependencies
+    }
+}
+
+$artiMetadata = [pscustomobject]@{
+    packages = $cargoPackages
+    resolve = [pscustomobject]@{
+        root = $cargoRawMetadata['resolve']['root']
+        nodes = $cargoResolvedNodes
+    }
+}
 if (-not $artiMetadata.resolve -or @($artiMetadata.resolve.nodes).Count -lt 1) {
     throw 'Arti Cargo metadata has no resolved dependency graph.'
 }
