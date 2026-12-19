@@ -1,62 +1,62 @@
-# Build and verification status
+# Статус сборки и проверок
 
-Updated: 19 December 2026.
+Обновлено: 19 декабря 2026 года.
 
-## Current baseline
+## Текущая база
 
-| Property | Value |
+| Параметр | Значение |
 |---|---|
-| Repository | `krakodjaba/dropoff-connect` |
-| Main branch | `main` |
-| Current source candidate | `0.4.0-p4.3.0-runtime-recovery` |
-| versionCode | `20` |
-| applicationId | `digital.dropoff.mobile` |
+| Репозиторий | krakodjaba/dropoff-connect |
+| Основная ветка | main |
+| Версия-кандидат | 0.4.0-p4.3.0-runtime-recovery |
+| versionCode | 20 |
+| applicationId | digital.dropoff.mobile |
 | minSdk / targetSdk | API 28 / API 36 |
 | compileSdk | API 37.1 |
-| ABI | `arm64-v8a` |
+| ABI | arm64-v8a |
 | Main CI | [run #50527304454 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454) |
-| Main CI commit | `e27c8abe32b3d3af756f85fbcaae92e1b1dd76b0` |
+| Commit CI | e27c8abe32b3d3af756f85fbcaae92e1b1dd76b0 |
 | PR validation | [run #50526266367 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50526266367) |
-| Production tag ruleset | Active for `refs/tags/v*` |
-| Production-signed release | Not yet executed/published |
-| Physical device acceptance | Pending |
-| Gateway packet capture | Pending |
+| Production tag ruleset | Активен для refs/tags/v* |
+| Production-signed release | Ещё не выполнялся / не опубликован |
+| Device acceptance | Ожидает выполнения |
+| Gateway packet capture | Не выполнен |
 
-## Latest main CI
+## Последний main CI
 
-Workflow: `.github/workflows/android-ci.yml`.
+Workflow: .github/workflows/android-ci.yml.
 
-Run [#50527304454](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454) completed successfully on the self-hosted Windows x64 runner `TWS-Connect` for the main commit listed above.
+Run [#50527304454](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454) завершился успешно на self-hosted Windows x64 runner TWS-Connect для указанного main commit.
 
-Completed steps:
+Успешные шаги:
 
-- [x] Checkout source.
-- [x] Verify JDK 21 and Android SDK Platform API 37.1.
-- [x] Parse-check selected PowerShell build/release scripts.
-- [x] Run unit tests.
-- [x] Assemble Debug APK.
-- [x] Verify native runtime integrity in source and packaged APK.
-- [x] Save local build outputs and metadata on the runner.
-- [x] Upload Debug APK and build metadata as an Actions artifact.
+- [x] Checkout исходников.
+- [x] Проверка JDK 21 и Android SDK Platform API 37.1.
+- [x] Проверка синтаксиса выбранных PowerShell build/release scripts.
+- [x] Unit tests.
+- [x] Сборка Debug APK.
+- [x] Проверка native runtime integrity в исходниках и упакованном APK.
+- [x] Сохранение локальных build outputs и metadata на runner.
+- [x] Загрузка Debug APK и build metadata как Actions artifact.
 
-The workflow retains its uploaded artifact for seven days and keeps the five most recent local runner builds. The artifact is a Debug build, not a production release.
+Uploaded artifact хранится семь дней; на runner остаются пять последних локальных сборок. Это Debug artifact, не production release.
 
 ## PR validation
 
-Workflow: `.github/workflows/release-pr-validation.yml`.
+Workflow: .github/workflows/release-pr-validation.yml.
 
-Run [#50526266367](https://github.com/krakodjaba/dropoff-connect/actions/runs/50526266367) completed successfully on GitHub-hosted Ubuntu for PR #30. It validated release-related PowerShell script syntax and assembled a Debug APK. This keeps untrusted PR validation off the persistent self-hosted Windows runner and does not expose production signing secrets.
+Run [#50526266367](https://github.com/krakodjaba/dropoff-connect/actions/runs/50526266367) завершился успешно на GitHub-hosted Ubuntu для PR #30. Он проверил синтаксис release-related PowerShell scripts и собрал Debug APK. Это не запускает недоверенный PR-код на постоянном self-hosted Windows runner и не раскрывает production signing secrets.
 
 ## Production release pipeline
 
-Workflow: `.github/workflows/android-release.yml`.
+Workflow: .github/workflows/android-release.yml.
 
-The workflow is configured for pushes of `v*` tags. It requires active tag protection, exact tag-to-`versionName` match, tag commit equal to current `main` HEAD, the `production` GitHub Actions environment and its signing secrets, successful Release build, native integrity verification, APK signature verification and signer certificate SHA-256 pin match.
+Workflow настроен на push тегов v*. Он требует активную защиту тега, точное совпадение tag и Gradle versionName, совпадение commit тега с текущим HEAD main, GitHub Actions environment production и signing secrets, успешную Release build, native integrity, APK signature и совпадение signer certificate SHA-256 pin.
 
-The tag ruleset is confirmed active and protects `refs/tags/v*` against deletion, update and non-fast-forward changes. The GitHub connector cannot read secret values or fully inspect environment-scoped configuration. Therefore the existence/usability of each signing secret and the first signed release build are not claimed as independently verified here.
+Tag ruleset подтверждён как активный; он защищает refs/tags/v* от удаления, обновления и non-fast-forward изменений. GitHub connector не может читать значения secrets и полностью инспектировать environment-scoped configuration. Поэтому наличие и пригодность каждого signing secret, как и первый подписанный релиз, здесь не считаются независимо подтверждёнными.
 
-## Not covered by CI
+## Что CI не проверяет
 
-CI does not install APKs on physical Android devices, validate Tor bootstrap or each bridge/pluggable transport, test real Wi-Fi/cellular handover, perform external gateway packet capture, prove DNS/IPv4/IPv6 leak resistance, prove app-level Guard/Panic Wipe against root/forensic access, or perform a complete SBOM generation/transitive license audit.
+CI не устанавливает APK на физическое устройство, не проверяет Tor bootstrap и каждый bridge/pluggable transport, не тестирует реальный Wi-Fi/cellular handover, не выполняет packet capture на внешнем шлюзе, не доказывает leak resistance DNS/IPv4/IPv6, не подтверждает устойчивость Guard/Panic Wipe к root/forensics и не выполняет полный SBOM/transitive license audit.
 
-A green CI result is necessary build evidence, not device acceptance or a no-leak certification.
+Зелёный CI — необходимое доказательство автоматической сборки, но не device acceptance и не сертификат отсутствия сетевых утечек.

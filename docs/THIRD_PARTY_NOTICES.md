@@ -1,31 +1,31 @@
-# Known third-party components and notices
+# Известные сторонние компоненты и уведомления
 
-Updated: 19 December 2026.
+Обновлено: 19 декабря 2026 года.
 
-**Scope: informational and non-exhaustive. No complete SBOM or full transitive dependency license audit is claimed.**
+**Область документа: информационная и неполная. Полный SBOM и полный транзитивный аудит лицензий не заявляются.**
 
-This document records known runtime components and direct dependencies from the current Gradle build configuration and retained upstream notices. It is not a legal opinion and does not prove that every transitive crate, Go module, AAR payload or native dependency has been exhaustively reviewed.
+Документ фиксирует известные runtime-компоненты и прямые зависимости по текущей Gradle-конфигурации и сохранённым upstream notices. Он не является юридическим заключением и не доказывает, что все транзитивные crates, Go modules, AAR payloads и native dependencies были исчерпывающе проверены.
 
-Automated SBOM generation, transitive license inventory and their blocking approval gates are not part of PR validation, main CI or production release. The repository retains known source pins, dependency declarations, available lock/source metadata and LICENSE/NOTICE materials.
+Автоматическая генерация SBOM, транзитивный license inventory и связанные blocking approval gates не входят в PR validation, main CI или production release. В репозитории сохраняются известные source pins, dependency declarations, доступные lock/source metadata и LICENSE/NOTICE.
 
-## 1. Bundled runtime components
+## 1. Встроенные runtime-компоненты
 
-| Component | Version / pin | Role | Known upstream license |
+| Компонент | Версия / pin | Назначение | Известная upstream license |
 |---|---|---|---|
-| libXray Android wrapper | v26.11.9; bundled AAR SHA-256 pinned in Gradle | Android/JNI wrapper for Xray | MIT |
-| Xray-core | v26.11.9; pinned source commit recorded under `licenses/` | Proxy engine and routing | MPL-2.0 |
+| libXray Android wrapper | v26.11.9; SHA-256 bundled AAR закреплён в Gradle | Android/JNI wrapper для Xray | MIT |
+| Xray-core | v26.11.9; pinned source commit в каталоге licenses | Proxy engine и routing | MPL-2.0 |
 | Arti | 2.9.0; ARM64 Android executable | Tor runtime | Apache-2.0 OR MIT |
-| Lyrebird | 0.10.1; ARM64 Android executable | Tor pluggable transports: obfs4, Snowflake, WebTunnel | Upstream source tree includes BSD-2-Clause and BSD-3-Clause notices |
+| Lyrebird | 0.10.1; ARM64 Android executable | Tor pluggable transports: obfs4, Snowflake, WebTunnel | В upstream source tree присутствуют BSD-2-Clause и BSD-3-Clause notices |
 
-The MIT license of libXray does not replace the MPL-2.0 license of Xray-core. The release workflow prepares a source archive for the exact Xray-core commit pinned in the repository and includes relevant notices.
+MIT для libXray не заменяет MPL-2.0 для Xray-core. Release workflow готовит source archive точного Xray-core commit, закреплённого в репозитории, и включает соответствующие notices.
 
-Arti's top-level dual-license declaration does not establish the license of every feature-resolved transitive crate. Lyrebird's known module notices do not establish that every transitive Go module has been independently audited. This document makes no claim about completeness of those dependency graphs.
+Dual-license declaration верхнего уровня Arti не доказывает лицензию каждого feature-resolved транзитивного crate. Известные notices Lyrebird не доказывают, что каждый транзитивный Go module независимо проаудирован. Полнота этих dependency graphs не заявляется.
 
-## 2. Direct Android dependencies
+## 2. Прямые Android-зависимости
 
-Versions below reflect current `app/build.gradle.kts` and root Gradle plugin declarations.
+Версии соответствуют текущему app/build.gradle.kts и корневым Gradle plugin declarations.
 
-| Dependency | Version | Scope | Known license |
+| Зависимость | Версия | Scope | Известная лицензия |
 |---|---:|---|---|
 | Android Gradle Plugin | 9.5.3 | Build-time plugin | Apache-2.0 |
 | Kotlin Compose Gradle plugin | 2.5.0 | Build-time plugin | Apache-2.0 |
@@ -39,36 +39,36 @@ Versions below reflect current `app/build.gradle.kts` and root Gradle plugin dec
 | AndroidX Lifecycle ViewModel Compose | 2.11.1 | Runtime UI | Apache-2.0 |
 | kotlinx.coroutines-android | 1.11.0 | Runtime | Apache-2.0 |
 | ZXing Core | 3.5.4 | Runtime QR support | Apache-2.0 |
-| JUnit | 4.13.2 | `testImplementation` only | EPL-1.0 |
-| org.json | 20261213 | `testImplementation` only | Public Domain declaration in upstream metadata |
+| JUnit | 4.13.2 | testImplementation only | EPL-1.0 |
+| org.json | 20261213 | testImplementation only | Public Domain declaration in upstream metadata |
 
-Compose UI, Foundation, Material and Material3 versions are aligned by the Compose BOM rather than independently pinned in the app module. Test-only dependencies are not expected in the production APK under current Gradle scopes.
+Версии Compose UI, Foundation, Material и Material3 выравниваются через Compose BOM, а не закрепляются отдельно в app module. Test-only зависимости не должны попадать в production APK при текущих Gradle scopes.
 
-## 3. Build tools and target
+## 3. Build tools и target
 
-| Property | Current configuration |
+| Параметр | Текущая конфигурация |
 |---|---|
-| Gradle Wrapper | 9.9.4; distribution SHA-256 pinned |
+| Gradle Wrapper | 9.9.4; distribution SHA-256 закреплён |
 | Android Gradle Plugin | 9.5.3 |
 | Kotlin Compose plugin | 2.5.0 |
-| JDK for CI/release | 21 |
+| JDK для CI/release | 21 |
 | Android SDK compile platform | API 37.1 |
 | Android minimum / target | API 28 / API 36 |
-| Native ABI | ARM64 only |
+| Native ABI | Только ARM64 |
 
-NDK, Rust and Go are required only for intentional native component rebuilds. They are not required for the normal packaging path when pinned native binaries are present.
+NDK, Rust и Go нужны только для намеренной пересборки native-компонентов. Для обычной упаковки с проверенными бинарниками они не требуются.
 
-## 4. First-party license boundary
+## 4. Граница first-party лицензии
 
-The root `LICENSE` is Apache License 2.0 and applies only to first-party files whose rights belong to the project. It does not relicense libXray, Xray-core, Arti, Lyrebird, AndroidX, Kotlin or other third-party code.
+Корневой LICENSE — Apache License 2.0 и применяется только к first-party файлам, права на которые принадлежат проекту. Он не меняет лицензии libXray, Xray-core, Arti, Lyrebird, AndroidX, Kotlin или другого стороннего кода.
 
-Retain applicable upstream copyright and license notices when redistributing the app. In particular, preserve the MPL-2.0 source-delivery materials for Xray-core. The project release workflow attaches the pinned Xray-core source archive and notices bundle.
+При распространении приложения необходимо сохранять применимые upstream copyright и license notices. В частности, нужно сохранять MPL-2.0 source-delivery materials для Xray-core. Release workflow прикладывает pinned Xray-core source archive и notices bundle.
 
-## 5. SBOM and audit disclosure
+## 5. SBOM и раскрытие ограничений аудита
 
-The project intentionally does not generate or gate releases on an automated SBOM or exhaustive transitive license inventory. This policy does not remove dependency declarations, source pins, lock/source metadata or known LICENSE/NOTICE files.
+Проект намеренно не генерирует SBOM и не блокирует релизы из-за отсутствия exhaustive transitive license inventory. Эта политика не удаляет dependency declarations, source pins, lock/source metadata или известные LICENSE/NOTICE.
 
-No complete dependency license audit has been performed or is claimed. The information above is a best-effort summary of known direct dependencies and bundled runtime components. Recipients should inspect the exact source revision and upstream materials for their own distribution requirements.
+Полный аудит лицензий зависимостей не выполнялся и не заявляется. Приведённая информация — best-effort перечень известных прямых зависимостей и встроенных runtime-компонентов. Получателям следует проверять точную ревизию исходников и upstream materials под собственные требования распространения.
 
 ## 6. Upstream references
 

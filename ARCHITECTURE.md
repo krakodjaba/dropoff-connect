@@ -1,181 +1,187 @@
-# DROP//OFF Connect — architecture
+# DROP//OFF Connect — архитектура
 
-**Baseline:** P4.3.0 Runtime Recovery candidate, `versionCode 20`, Android application ID `digital.dropoff.mobile`. This document describes the current source architecture and CI/release design; it does not certify runtime behavior on physical devices.
+**Базовая версия:** кандидат P4.3.0 Runtime Recovery, versionCode 20, Android application ID digital.dropoff.mobile. Документ описывает текущую архитектуру исходников и CI/release. Он не является подтверждением работоспособности всех режимов на физических устройствах.
 
-## 1. Product scope and platform boundary
+## 1. Назначение и границы платформы
 
-DROP//OFF Connect is an Android VPN client combining Android `VpnService` as the single owner of the device TUN, Xray through the bundled libXray Android AAR, Tor through the Arti ARM64 executable, Lyrebird as a managed pluggable-transport helper, and a Jetpack Compose UI.
+DROP//OFF Connect — Android VPN-клиент, объединяющий:
 
-Xray, Arti and Lyrebird are not separate Android VPN applications. The app does not create arbitrary Linux network namespaces or independent kernel network identities. The system VPN indicator and Android VPN notification remain visible to the platform.
+- Android VpnService как единственного владельца TUN-интерфейса;
+- Xray через встроенный Android AAR libXray;
+- Tor через исполняемый ARM64 runtime Arti;
+- Lyrebird как управляемый helper для pluggable transports;
+- UI на Jetpack Compose и управление состоянием через ViewModel.
 
-## 2. Component view
+Xray, Arti и Lyrebird не являются отдельными Android VPN-приложениями. Приложение не создаёт произвольные Linux network namespaces и отдельные kernel network identities. Системный VPN-индикатор и уведомление Android остаются видимыми платформе.
+
+## 2. Компонентная схема
 
     Compose UI
       └─ MainActivity / DropOffApp
            └─ MainViewModel
                 ├─ SecureStore (AES-GCM / Android Keystore)
                 ├─ SubscriptionParser / SubscriptionHttpClient
-                ├─ Observatory / node selection
-                ├─ routing and Tor policies
+                ├─ Observatory / выбор узла
+                ├─ routing и Tor policies
                 └─ DropOffVpnService
                      ├─ Android VpnService + TUN
-                     ├─ Xray via libXray AAR (native runtime in app process)
+                     ├─ Xray через libXray AAR (native runtime в процессе приложения)
                      └─ Arti 2.9.0 (ARM64 child executable)
                           └─ Lyrebird 0.10.1 (managed PT helper)
 
-| Area | Responsibility |
+| Область | Ответственность |
 |---|---|
-| `MainActivity`, `ui/DropOffApp.kt` | Compose UI, navigation and user interaction |
-| `ui/MainViewModel.kt` | Profiles, selected node, settings, Observatory and connection commands |
-| `vpn/DropOffVpnService.kt` | Foreground VPN service, TUN lifecycle and runtime orchestration |
-| `vpn/RuntimeStopCoordinator.kt` | Bounded Xray/Arti shutdown coordination |
-| `core/LibXrayBridge.kt`, `core/XrayConfigFactory.kt` | libXray integration and Xray configuration |
-| `tor/ArtiRuntime.kt` | Arti executable lifecycle, SOCKS endpoint and transport integration |
-| `data/SecureStore.kt` | Local secret storage |
-| `data/SubscriptionParser.kt`, `SubscriptionHttpClient.kt` | Node/subscription import and refresh |
-| `diagnostics/ObservatoryProbeEngine.kt` | Preflight probes and node measurements |
-| `diagnostics/RuntimeLogStore.kt` | Bounded local diagnostic log |
+| MainActivity, ui/DropOffApp.kt | Compose UI, навигация и действия пользователя |
+| ui/MainViewModel.kt | Профили, выбранный узел, настройки, Observatory и команды подключения |
+| vpn/DropOffVpnService.kt | Foreground VPN service, TUN lifecycle и runtime orchestration |
+| vpn/RuntimeStopCoordinator.kt | Координация ограниченной остановки Xray/Arti |
+| core/LibXrayBridge.kt, core/XrayConfigFactory.kt | Интеграция libXray и генерация Xray-конфигурации |
+| tor/ArtiRuntime.kt | Lifecycle Arti, SOCKS endpoint и transports |
+| data/SecureStore.kt | Локальное хранение секретов |
+| data/SubscriptionParser.kt, SubscriptionHttpClient.kt | Импорт и обновление узлов/подписок |
+| diagnostics/ObservatoryProbeEngine.kt | Preflight probes и измерения узлов |
+| diagnostics/RuntimeLogStore.kt | Ограниченный локальный журнал |
 
-## 3. Data and profile model
+## 3. Данные и модель профилей
 
-The app supports individual share links and HTTPS subscription URLs.
+Приложение поддерживает отдельные share-ссылки и HTTPS subscription URL.
 
-- Manually imported share links are stored in a dedicated local profile.
-- Each HTTPS subscription has its own group and retains URL, metadata, nodes, refresh timestamp and excluded nodes.
-- Import is transactional: parse and validate first, then update only the target group.
-- A failed HTTP request or parse must not erase previously stored subscription nodes.
-- Re-importing share links merges nodes, drops exact duplicates and resolves tag collisions without replacing unrelated subscription groups.
-- Adding a new subscription must not silently switch the currently selected profile.
+- Вручную импортированные share-ссылки хранятся в выделенном локальном профиле.
+- Каждая HTTPS-подписка имеет собственную группу: URL, metadata, узлы, время обновления и исключённые узлы.
+- Импорт транзакционный: сначала parse и validation, затем обновление только целевой группы.
+- Ошибка HTTP или parse не должна удалять ранее сохранённые узлы подписки.
+- Повторный импорт share-ссылок объединяет узлы, удаляет точные дубликаты и разрешает конфликты тегов, не затрагивая другие группы.
+- Добавление новой подписки не должно незаметно переключать активный профиль.
 
-Sensitive node credentials and subscription URLs are stored through AES-GCM using an Android Keystore-backed key. Android backup and cleartext traffic are disabled in the application configuration. This reduces exposure in ordinary app storage and backups; it does not protect against root access, a compromised OS or runtime instrumentation.
+Чувствительные credentials узлов и subscription URL хранятся через AES-GCM с ключом Android Keystore. Android backup и cleartext traffic отключены в конфигурации приложения. Это снижает риск раскрытия данных в обычном хранилище и backup, но не защищает от root, компрометации ОС или runtime instrumentation.
 
-## 4. VPN and proxy runtime
+## 4. VPN и proxy runtime
 
-### Connection sequence
+### Последовательность подключения
 
-1. The ViewModel validates the selected profile/node and prevents conflicting runtime operations.
-2. Observatory performs preflight checks and optional node selection.
-3. The app generates Xray configuration, including routing, DNS, outbounds and topology-specific dialer relationships.
-4. Android starts the foreground `DropOffVpnService`.
-5. The service establishes the TUN and starts Xray through libXray.
-6. For Tor modes, the service starts Arti and, when needed, Lyrebird.
-7. Health monitoring starts and the UI receives runtime state after required startup conditions are satisfied.
+1. ViewModel проверяет выбранный профиль/узел и исключает конфликтующие runtime-операции.
+2. Observatory выполняет preflight и при необходимости выбирает узел.
+3. Формируется Xray-конфигурация: routing, DNS, outbounds и topology-specific dialer relationships.
+4. Android запускает foreground DropOffVpnService.
+5. Service создаёт TUN и запускает Xray через libXray.
+6. Для Tor-режимов запускается Arti и при необходимости Lyrebird.
+7. После выполнения требуемых условий запускается health monitoring и UI получает runtime state.
 
-The exact startup order depends on topology and underlay dependencies.
+Порядок запуска зависит от топологии и зависимостей underlay.
 
-### Topologies
+### Сетевые топологии
 
-| Mode | Intended path |
+| Режим | Предполагаемый маршрут |
 |---|---|
-| VLESS / Hysteria2 without Tor | App traffic → TUN → Xray → configured proxy endpoint |
+| VLESS / Hysteria2 без Tor | App traffic → TUN → Xray → настроенный proxy endpoint |
 | Tor Direct | App traffic → TUN → Xray routing → Arti → Tor network |
 | Proxy → Tor | App traffic → TUN → Xray proxy/chain → Arti SOCKS underlay → Tor network |
-| Tor → Proxy | App traffic → TUN → Xray outbound whose dialer uses Arti SOCKS → Tor network → proxy endpoint |
+| Tor → Proxy | App traffic → TUN → Xray outbound с dialer через Arti SOCKS → Tor network → proxy endpoint |
 
-Supported Tor transport modes include direct connectivity, Vanilla Bridge, obfs4, Snowflake and WebTunnel. Lyrebird provides the managed pluggable-transport process for relevant modes.
+Поддерживаемые Tor transport modes: прямое соединение, Vanilla Bridge, obfs4, Snowflake и WebTunnel. Lyrebird обслуживает соответствующий managed pluggable transport process.
 
-These are intended routing paths, not proof of correct packet behavior. Each mode requires device-level testing and external packet capture before making no-leak claims.
+Это целевые схемы маршрутизации, а не доказательство корректного packet flow. Каждый режим требует device-level testing и внешнего packet capture, прежде чем заявлять об отсутствии утечек.
 
-### Socket protection and underlay
+### Socket protection и underlay
 
-The app must allow its proxy/Tor runtime to reach the underlay without recursively routing transport sockets into the TUN. Xray sockets use Android `VpnService.protect()`. Routing policy and process lifecycle must preserve this separation during connect, disconnect, network handover and failure recovery.
+Собственные proxy/Tor runtime должны выходить в underlay без рекурсивной маршрутизации transport sockets обратно в TUN. Сокеты Xray защищаются через Android VpnService.protect(). Routing policy и process lifecycle должны сохранять это разделение при подключении, отключении, смене сети и аварийном восстановлении.
 
-### Shutdown and failure recovery
+### Остановка и восстановление после ошибки
 
-Normal shutdown attempts to stop Xray and Arti independently. The TUN must not be closed while a required runtime component is still known to be active. A failed or unconfirmed stop remains an error state rather than being represented as a clean disconnect.
+Обычная остановка пытается независимо остановить Xray и Arti. TUN не должен закрываться, пока обязательный runtime-компонент заведомо активен. Неудачная или неподтверждённая остановка остаётся состоянием ошибки, а не отображается как чистый disconnect.
 
-P4.3.0 includes a bounded emergency-recovery path: Arti can be force-stopped, Xray receives a bounded shutdown attempt, and process termination is the final recovery mechanism for a stuck in-process native runtime. Terminating the application process also closes its TUN descriptor; the UI exits and the user must reopen the app. This is not equivalent to Android Settings' system-level Force stop.
+P4.3.0 содержит bounded emergency-recovery path: Arti может быть принудительно завершён, Xray получает ограниченную по времени попытку штатной остановки, а завершение процесса приложения служит последним способом восстановления зависшего in-process native runtime. Завершение процесса закрывает его TUN descriptor; UI закрывается, приложение нужно открыть заново. Это не эквивалент системной кнопки Force stop в Android Settings.
 
-Lyrebird child cleanup, startup rollback and repeated connection after failure still require physical-device acceptance.
+Очистка дочерних процессов Lyrebird, startup rollback и повторное подключение после сбоя требуют приёмочных испытаний на физическом устройстве.
 
-## 5. Routing, DNS and Observatory
+## 5. Routing, DNS и Observatory
 
-- `VpnService.Builder` configures the TUN and per-app routing.
-- ALL, ONLY_SELECTED and EXCLUDE_SELECTED modes have distinct inclusion semantics.
-- Advanced routing rules are validated before application.
-- Mandatory Tor hops must not silently degrade to direct connection when the required hop fails.
-- DNS settings are translated into the Xray routing/runtime configuration.
-- Observatory probes nodes before VPN startup and can measure reachability/latency and select a suitable node.
-- Observatory must not treat a partially active or uncleaned TUN/runtime as a clean disconnected state.
+- VpnService.Builder конфигурирует TUN и per-app routing.
+- Режимы ALL, ONLY_SELECTED и EXCLUDE_SELECTED имеют разные правила включения приложений.
+- Advanced routing rules валидируются до применения.
+- Обязательный Tor hop не должен незаметно заменяться прямым выходом при отказе этого hop.
+- DNS-настройки преобразуются в Xray routing/runtime configuration.
+- Observatory проверяет узлы до запуска VPN, измеряет доступность/задержку и может выбрать подходящий узел.
+- Observatory не должен считать частично активный или неочищенный TUN чистым disconnected state.
 
-## 6. Native payload and integrity
+## 6. Native payload и целостность
 
-The app targets only `arm64-v8a`.
+Приложение собирается только для ABI arm64-v8a.
 
-| Component | Version | Packaging |
+| Компонент | Версия | Упаковка |
 |---|---:|---|
-| libXray / Xray-core | v26.11.9 | Bundled Android AAR |
-| Arti | 2.9.0 | ARM64 Android PIE executable stored as `libarti.so` |
-| Lyrebird | 0.10.1 | ARM64 Android PIE executable stored as `liblyrebird.so` |
+| libXray / Xray-core | v26.11.9 | Встроенный Android AAR |
+| Arti | 2.9.0 | ARM64 Android PIE executable под именем libarti.so |
+| Lyrebird | 0.10.1 | ARM64 Android PIE executable под именем liblyrebird.so |
 
-Arti and Lyrebird files are pinned using SHA-256 Git blob identifiers. Gradle checks source binaries and checks that packaged APK entries match the pins. The build also verifies ARM64 ELF headers. The libXray AAR and upstream archive are pinned by SHA-256.
+Файлы Arti и Lyrebird закреплены SHA-256 Git blob identifiers. Gradle проверяет исходные бинарники и соответствие содержимого APK тем же pins. Дополнительно проверяются ARM64 ELF headers. AAR libXray и upstream archive закреплены SHA-256.
 
-This proves that checked-in and packaged files match project pins. It does not prove upstream source is benign, binaries are reproducible from source or all transitive components have been audited.
+Это подтверждает, что checked-in и packaged файлы соответствуют заданным pins. Это не доказывает безопасность upstream source, воспроизводимость бинарников из исходников или полноту аудита транзитивных компонентов.
 
-## 7. Security controls and explicit limitations
+## 7. Механизмы безопасности и ограничения
 
-Implemented controls visible in source include AES-GCM local storage backed by Android Keystore; HTTPS-only subscription retrieval with redirect/response constraints; disabled Android backup and cleartext traffic; Xray socket protection through Android VpnService; temporary credentials for Proxy → Tor SOCKS underlay; bounded local diagnostics and best-effort secret redaction; pinned native binary integrity checks; and separation between unsigned Debug CI and production signing.
+Реализованные в исходниках механизмы: AES-GCM и Android Keystore для локальных секретов; HTTPS-only получение подписок с ограничениями redirect/response; отключённые Android backup и cleartext traffic; socket protection Xray через VpnService; временные credentials для Proxy → Tor SOCKS underlay; ограниченные локальные журналы и best-effort redaction; проверка целостности native binaries; разделение Debug CI и production signing.
 
-Known limitations:
+Известные ограничения:
 
-- No arbitrary network namespaces or separate kernel UIDs are created.
-- The system VPN indicator/notification is not hidden.
-- The Arti SOCKS listener is loopback-only, but another app on the same device may be able to discover or access local listeners depending on Android behavior.
-- Reserve-then-release port allocation leaves a possible short TOCTOU window before final bind.
-- Guard/PIN features are app-level controls, not hardware-backed user authentication.
-- Panic Wipe is logical deletion of app sandbox data and Keystore alias; it is not forensic overwriting of flash storage.
-- Log redaction is best effort; exported diagnostics require review.
-- A configured Tor bridge or transport does not prove successful Tor bootstrap.
-- CI, unit tests and VPN CONNECTED state do not prove no traffic leaks.
+- Произвольные network namespaces и отдельные kernel UID не создаются.
+- Системный VPN indicator/notification не скрывается.
+- SOCKS listener Arti ограничен loopback, но другое приложение на устройстве потенциально может обнаружить или обратиться к локальному listener в зависимости от поведения Android.
+- Reserve-then-release allocation порта оставляет короткое TOCTOU окно до bind.
+- Guard/PIN — app-level controls, а не аппаратная аутентификация.
+- Panic Wipe выполняет логическое удаление sandbox-данных и Keystore alias, а не forensic overwrite flash.
+- Redaction логов best effort; экспортированные diagnostics требуют проверки.
+- Настроенный Tor bridge/transport не доказывает успешный bootstrap.
+- CI, unit tests и VPN CONNECTED не доказывают отсутствие утечек.
 
-See [SECURITY_MODEL.md](docs/SECURITY_MODEL.md) and [FAIL_CLOSED_TEST_PLAN.md](docs/FAIL_CLOSED_TEST_PLAN.md).
+См. [SECURITY_MODEL.md](docs/SECURITY_MODEL.md) и [FAIL_CLOSED_TEST_PLAN.md](docs/FAIL_CLOSED_TEST_PLAN.md).
 
-## 8. Build and CI architecture
+## 8. Архитектура сборки и CI
 
-### Pull request validation
+### PR validation
 
-`.github/workflows/release-pr-validation.yml` runs on GitHub-hosted Ubuntu for PRs targeting `main`. It validates release-related PowerShell script syntax and assembles a Debug APK. Untrusted PR code is not executed on the persistent Windows runner and receives no production signing secrets.
+Workflow .github/workflows/release-pr-validation.yml запускается для PR в main на GitHub-hosted Ubuntu. Он проверяет синтаксис PowerShell release/build scripts и собирает Debug APK. Недоверенный PR-код не исполняется на постоянном Windows runner и не получает production signing secrets.
 
-### Main branch CI
+### CI основной ветки
 
-`.github/workflows/android-ci.yml` runs on pushes to `main` and manual dispatch on `main`. It uses the dedicated self-hosted Windows x64 runner and verifies JDK 21 and Android SDK Platform API 37.1, PowerShell script syntax, Gradle unit tests, Debug APK assembly, native source/packaged APK integrity, artifact staging, SHA-256 and build manifest.
+Workflow .github/workflows/android-ci.yml запускается при push в main и ручном запуске на main. Используется выделенный self-hosted Windows x64 runner. Проверяются JDK 21 и Android SDK Platform API 37.1, синтаксис PowerShell scripts, Gradle unit tests, Debug APK, native source/packaged APK integrity, staging артефактов, SHA-256 и build manifest.
 
-The workflow uploads a Debug APK artifact with seven-day retention and stores the five most recent local runner builds. It does not install the APK on a physical device or perform packet capture.
+Workflow загружает Debug APK artifact со сроком хранения семь дней и сохраняет пять последних локальных сборок runner. Установка на физическое устройство и packet capture не выполняются.
 
 ### Production release
 
-The production workflow is `.github/workflows/android-release.yml`. It runs only when a `v*` tag is pushed. The tag ruleset is active and protects `refs/tags/v*` from deletion, updates and non-fast-forward changes.
+Workflow .github/workflows/android-release.yml запускается только при push тега v*. Tag ruleset активен и защищает refs/tags/v* от удаления, обновления и non-fast-forward изменений.
 
     Reviewed main commit
       ├─ PR validation
       ├─ main Android CI
       └─ protected tag v<versionName>
-           └─ production environment
-                ├─ verify tag, main HEAD and Gradle version
-                ├─ materialize PKCS12 keystore in RUNNER_TEMP
-                ├─ run unit tests and Release build
-                ├─ verify native payload inside Release APK
-                ├─ verify APK signature with apksigner
-                ├─ compare signer certificate SHA-256 pin
-                ├─ generate checksum, manifest and source/notices assets
-                └─ publish GitHub Release
+           └─ environment production
+                ├─ проверка tag, main HEAD и Gradle version
+                ├─ материализация PKCS12 keystore в RUNNER_TEMP
+                ├─ unit tests и Release build
+                ├─ native payload integrity в Release APK
+                ├─ проверка APK signature через apksigner
+                ├─ сравнение signer certificate SHA-256 pin
+                ├─ checksum, manifest и source/notices assets
+                └─ публикация GitHub Release
 
-The workflow uses environment-scoped signing secrets and removes the temporary keystore in an always-run cleanup step. The private key and passwords must never be committed or uploaded as artifacts. The workflow has not yet completed a production-signed release run; first release execution is the operational acceptance test for runner, environment and secret configuration.
+Workflow использует environment-scoped signing secrets и удаляет временный keystore в cleanup step с условием always(). Private key и пароли нельзя коммитить или загружать как artifacts. Production-signed release workflow ещё не выполнялся; первый запуск является операционной проверкой runner, environment и signing secrets.
 
-## 9. Release signing and versioning
+## 9. Release signing и versioning
 
-Gradle Release packaging is fail-closed: `packageRelease` and `validateSigningRelease` require all signing environment variables and an existing keystore file. Debug builds do not require production credentials.
+Gradle Release packaging fail-closed: задачи packageRelease и validateSigningRelease требуют все signing environment variables и существующий файл keystore. Debug build не требует production credentials.
 
-The current candidate has `versionName = 0.4.0-p4.3.0-runtime-recovery`. The release tag must be exactly `v0.4.0-p4.3.0-runtime-recovery` unless the app version is deliberately updated first.
+Текущий кандидат имеет versionName 0.4.0-p4.3.0-runtime-recovery. Тег должен быть ровно v0.4.0-p4.3.0-runtime-recovery, если версия приложения предварительно не изменена.
 
-The signing certificate fingerprint is pinned separately from the keystore and checked against `apksigner --print-certs`. Replacing the signing identity breaks normal in-place Android updates for the same package ID. Preserve encrypted offline backups of the PKCS12 keystore and its password.
+Fingerprint сертификата закреплён отдельно от keystore и сравнивается с apksigner --print-certs. Замена signing identity ломает обычное обновление установленного приложения с тем же package ID. Необходимо хранить зашифрованные offline backups PKCS12 keystore и его пароля.
 
-See [RELEASE_ENGINEERING.md](docs/RELEASE_ENGINEERING.md).
+Подробности: [RELEASE_ENGINEERING.md](docs/RELEASE_ENGINEERING.md).
 
-## 10. License and source delivery policy
+## 10. Лицензии и source delivery
 
-The root Apache-2.0 license applies only to first-party files whose rights belong to the project. Third-party components retain upstream licenses. Xray-core remains MPL-2.0; libXray's MIT license does not relicense Xray-core.
+Корневой Apache-2.0 относится только к first-party файлам, права на которые принадлежат проекту. Сторонние компоненты сохраняют upstream licenses. Xray-core остаётся MPL-2.0; MIT для libXray не меняет лицензию Xray-core.
 
-The release process retains known LICENSE/NOTICE materials and prepares the source archive for the pinned Xray-core commit. SBOM generation, exhaustive transitive license inventory and digest-bound human approval were removed from the default CI/release path. No complete SBOM or full dependency license audit is claimed.
+Release сохраняет известные LICENSE/NOTICE и готовит source archive закреплённого Xray-core commit. Генерация SBOM, исчерпывающий транзитивный license inventory и digest-bound human approval удалены из стандартного CI/release. Полный SBOM и полный аудит лицензий не заявляются.
 
-See [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
+См. [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
