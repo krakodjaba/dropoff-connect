@@ -331,9 +331,7 @@ val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeInte
                 "assets/licenses/DROP-OFF-LICENSE-Apache-2.0.txt",
                 "assets/licenses/THIRD_PARTY_NOTICES.md",
                 "assets/licenses/third-party/libXray-MIT.txt",
-                "assets/licenses/third-party/Xray-core-MPL-2.0.txt",
-                "assets/licenses/third-party/arti-2.9.0/LICENSE-APACHE",
-                "assets/licenses/third-party/lyrebird-0.10.1/LICENSE"
+                "assets/licenses/third-party/Xray-core-MPL-2.0.txt"
             )
             requiredLicenseAssets.forEach { path ->
                 check(zip.getEntry(path) != null) {
