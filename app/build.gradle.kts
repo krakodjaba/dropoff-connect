@@ -1,11 +1,26 @@
+import org.cyclonedx.Version
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
 import java.net.URI
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.cyclonedx.bom")
+}
+
+// The published APK SBOM must describe exactly the Release runtime graph.
+// Keep test/build-only configurations out and fail if any runtime dependency cannot resolve.
+tasks.cyclonedxDirectBom {
+    includeConfigs = listOf("releaseRuntimeClasspath")
+    schemaVersion = Version.VERSION_16
+    includeLicenseText = true
+    failOnUnresolvedDependencies = true
 }
 
 // Production signing is deliberately independent from Debug CI.
@@ -28,7 +43,20 @@ val nativeRuntimeBlobPins = mapOf(
     "liblyrebird.so" to "42ec767c4c818a54456402bcb312e70a0621802e3f773436af42a5c6047f4e6c",
 )
 
-fun gitBlobSha256(file: java.io.File): String {
+fun fileSha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+}
+
+fun gitBlobSha256(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
     digest.update("blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8))
     file.inputStream().use { input ->
@@ -42,7 +70,7 @@ fun gitBlobSha256(file: java.io.File): String {
     return digest.digest().joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
 }
 
-fun gitBlobSha256(entry: java.util.zip.ZipEntry, input: java.io.InputStream): String {
+fun gitBlobSha256(entry: java.util.zip.ZipEntry, input: InputStream): String {
     val digest = MessageDigest.getInstance("SHA-256")
     digest.update("blob ${entry.size}\u0000".toByteArray(Charsets.UTF_8))
     input.use {
@@ -56,7 +84,7 @@ fun gitBlobSha256(entry: java.util.zip.ZipEntry, input: java.io.InputStream): St
     return digest.digest().joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
 }
 
-fun verifyArm64Elf(file: java.io.File) {
+fun verifyArm64Elf(file: File) {
     val header = ByteArray(20)
     file.inputStream().use { input ->
         check(input.read(header) == header.size) { "Truncated ELF header: ${file.name}" }
@@ -102,7 +130,7 @@ val fetchLibXray = tasks.register("fetchLibXray") {
     doLast {
         val outputAar = libXrayAar.asFile
         outputAar.parentFile.mkdirs()
-        fun sha256(file: java.io.File): String = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+        fun sha256(file: File): String = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
             .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
         // The source archive includes this exact upstream AAR. Verify it and use
         // it offline; download the upstream ZIP only when the bundled AAR is absent
@@ -212,7 +240,16 @@ val generateOpenSourceLicenses = tasks.register<Copy>("generateOpenSourceLicense
         into("licenses")
     }
     from(rootProject.file("licenses")) {
-        include("**/*.txt", "**/*.md", "**/LICENSE*", "**/NOTICE*")
+        include(
+            "**/*.txt", "**/*.md",
+            "**/LICENSE*", "**/license*", "**/NOTICE*", "**/notice*",
+            "**/COPYING*", "**/copying*", "**/UNLICENSE*", "**/unlicense*",
+            "**/COPYRIGHT*", "**/copyright*",
+            "**/AL2.0", "**/al2.0", "**/LGPL2.1", "**/lgpl2.1",
+            "**/DEPENDENCIES", "**/dependencies",
+            "**/THIRD-PARTY-NOTICES*", "**/THIRD_PARTY_NOTICES*",
+            "**/THIRD-PARTY-LICENSES*", "**/THIRD_PARTY_LICENSES*", "**/PATENTS"
+        )
         into("licenses/third-party")
     }
     into(generatedOpenSourceLicenses)
@@ -285,10 +322,291 @@ val verifyDebugApkNativeIntegrity = tasks.register("verifyDebugApkNativeIntegrit
     }
 }
 
+
+val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLicenseTexts") {
+    group = "verification"
+    description = "Extracts and hashes all embedded LICENSE/NOTICE resources from resolved Release runtime artifacts."
+    doLast {
+        val inventoryFile = rootProject.file("licenses/SBOM/gradle-runtime-license-inventory.json")
+        inventoryFile.delete()
+        val inventoryRoot = rootProject.file("licenses/SBOM/upstream-licenses/gradle-dependencies")
+        inventoryRoot.deleteRecursively()
+        inventoryRoot.mkdirs()
+        val resolvedRuntimeArtifacts = configurations.getByName("releaseRuntimeClasspath")
+            .resolvedConfiguration.resolvedArtifacts
+        val runtimeArtifactGroups = resolvedRuntimeArtifacts.groupBy { artifact ->
+            val id = artifact.moduleVersion.id
+            listOf(id.group, artifact.name, id.version, artifact.classifier ?: "default", artifact.file.name).joinToString("|")
+        }
+        runtimeArtifactGroups.forEach { (identity, duplicates) ->
+            val hashes = duplicates.map { fileSha256(it.file) }.distinct()
+            check(hashes.size == 1) {
+                "Release runtime graph contains conflicting files for artifact identity $identity."
+            }
+        }
+        // Gradle may expose the same resolved artifact more than once through
+        // variant edges. Inventory each unique coordinate/file identity once,
+        // but fail closed if duplicate identities point to different bytes.
+        val runtimeArtifacts = runtimeArtifactGroups.values.map { it.first() }
+            .sortedBy { artifact ->
+                val id = artifact.moduleVersion.id
+                "${id.group}:${artifact.name}:${id.version}:${artifact.classifier ?: "default"}:${artifact.file.name}"
+            }
+        check(runtimeArtifacts.isNotEmpty()) { "Release runtime classpath resolved no artifacts." }
+
+        val inventory = mutableListOf<Map<String, Any?>>()
+        runtimeArtifacts.forEachIndexed { index, artifact ->
+            val moduleId = artifact.moduleVersion.id
+            val group = moduleId.group.ifBlank { "local" }
+            val name = artifact.name
+            val version = moduleId.version
+            val classifier = artifact.classifier ?: "default"
+            val artifactFile = artifact.file
+            check(artifactFile.isFile) { "Resolved runtime artifact is not a file: ${artifactFile.name}" }
+
+            fun safeSegment(value: String): String =
+                value.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+            val folderName = "%04d-%s-%s-%s-%s".format(
+                index + 1,
+                safeSegment(group),
+                safeSegment(name),
+                safeSegment(version),
+                safeSegment(classifier)
+            )
+            val componentDir = File(inventoryRoot, folderName)
+            val files = mutableListOf<Map<String, String>>()
+            fun isLicenseText(path: String): Boolean {
+                val leaf = path.substringAfterLast('/').uppercase()
+                if (leaf.endsWith(".JAR") || leaf.endsWith(".ZIP") || leaf.endsWith(".AAR")) return false
+                return leaf.startsWith("LICENSE") ||
+                    leaf.startsWith("NOTICE") ||
+                    leaf.startsWith("COPYING") ||
+                    leaf.startsWith("UNLICENSE") ||
+                    leaf.startsWith("COPYRIGHT") ||
+                    leaf.startsWith("THIRD-PARTY-NOTICES") ||
+                    leaf.startsWith("THIRD_PARTY_NOTICES") ||
+                    leaf.startsWith("THIRD-PARTY-LICENSES") ||
+                    leaf.startsWith("THIRD_PARTY_LICENSES") ||
+                    leaf == "PATENTS" ||
+                    leaf == "AL2.0" ||
+                    leaf == "LGPL2.1" ||
+                    leaf == "DEPENDENCIES"
+            }
+            fun readBounded(input: InputStream, maxBytes: Long, label: String): ByteArray {
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count.toLong()
+                    check(total <= maxBytes) { "Archive entry exceeds the extraction limit: ${label}" }
+                    output.write(buffer, 0, count)
+                }
+                return output.toByteArray()
+            }
+            fun copyLicenseText(relativePath: String, bytes: ByteArray) {
+                val normalizedPath = relativePath.replace('\\', '/')
+                check(!normalizedPath.startsWith("/") && normalizedPath.split('/').none { it == ".." }) {
+                    "Unsafe license path in ${artifactFile.name}: ${normalizedPath}"
+                }
+                check(files.none { it["path"] == normalizedPath }) {
+                    "Duplicate license path in ${artifactFile.name}: ${normalizedPath}"
+                }
+                val destination = File(componentDir, normalizedPath)
+                check(destination.canonicalPath.startsWith(componentDir.canonicalPath + File.separator)) {
+                    "License path escapes inventory directory: ${normalizedPath}"
+                }
+                destination.parentFile.mkdirs()
+                destination.writeBytes(bytes)
+                files += mapOf(
+                    "path" to normalizedPath,
+                    "sha256" to fileSha256(destination)
+                )
+            }
+            fun scanNestedArchive(input: InputStream, prefix: String, depth: Int) {
+                ZipInputStream(input).use { nestedZip ->
+                    while (true) {
+                        val nestedEntry = nestedZip.nextEntry ?: break
+                        if (nestedEntry.isDirectory) {
+                            nestedZip.closeEntry()
+                            continue
+                        }
+                        val nestedName = nestedEntry.name.replace('\\', '/')
+                        check(!nestedName.startsWith("/") && nestedName.split('/').none { it == ".." }) {
+                            "Unsafe nested archive path in ${artifactFile.name}: ${nestedName}"
+                        }
+                        val nestedPath = "$prefix/$nestedName"
+                        when {
+                            isLicenseText(nestedName) -> copyLicenseText(nestedPath, readBounded(nestedZip, 16L * 1024L * 1024L, nestedPath))
+                            depth < 2 && (nestedName.endsWith(".jar", ignoreCase = true) || nestedName.endsWith(".zip", ignoreCase = true) || nestedName.endsWith(".aar", ignoreCase = true)) ->
+                                scanNestedArchive(ByteArrayInputStream(readBounded(nestedZip, 128L * 1024L * 1024L, nestedPath)), nestedPath, depth + 1)
+                        }
+                        nestedZip.closeEntry()
+                    }
+                }
+            }
+            if (artifactFile.extension.lowercase() in setOf("jar", "aar", "zip")) {
+                ZipFile(artifactFile).use { zip ->
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        if (entry.isDirectory) continue
+                        val relativePath = entry.name.replace('\\', '/')
+                        check(!relativePath.startsWith("/") && relativePath.split('/').none { it == ".." }) {
+                            "Unsafe archive path in ${artifactFile.name}: ${relativePath}"
+                        }
+                        when {
+                            isLicenseText(relativePath) ->
+                                zip.getInputStream(entry).use { input -> copyLicenseText(relativePath, readBounded(input, 16L * 1024L * 1024L, relativePath)) }
+                            relativePath.endsWith(".jar", ignoreCase = true) || relativePath.endsWith(".zip", ignoreCase = true) || relativePath.endsWith(".aar", ignoreCase = true) -> {
+                                check(entry.size <= 128L * 1024L * 1024L) {
+                                    "Nested archive exceeds the extraction limit in ${artifactFile.name}: ${relativePath}"
+                                }
+                                zip.getInputStream(entry).use { input -> scanNestedArchive(input, relativePath, 1) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            files.sortBy { it["path"] }
+            val purl = if (group != "local" && version != "unspecified") {
+                "pkg:maven/${group}/${name}@${version}"
+            } else {
+                ""
+            }
+            inventory += linkedMapOf(
+                "group" to group,
+                "name" to name,
+                "version" to version,
+                "classifier" to classifier,
+                "purl" to purl,
+                "artifactFileName" to artifactFile.name,
+                "artifactSha256" to fileSha256(artifactFile),
+                "bundlePath" to "upstream-licenses/gradle-dependencies/${folderName}",
+                "licenseFileCount" to files.size,
+                "status" to if (files.isEmpty()) "no-embedded-license-file-found" else "license-files-captured",
+                "files" to files
+            )
+        }
+
+        inventoryFile.parentFile.mkdirs()
+        inventoryFile.writeText(
+            groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(inventory)),
+            Charsets.UTF_8
+        )
+        val noEmbeddedLicenseCount = inventory.count { (it["licenseFileCount"] as? Number)?.toInt() == 0 }
+        logger.lifecycle(
+            "Gradle runtime artifacts: ${inventory.size}; embedded license/notice files: ${inventory.sumOf { (it["licenseFileCount"] as Number).toInt() }}; artifacts without embedded license files: ${noEmbeddedLicenseCount}"
+        )
+    }
+}
+
+fun verifyLicenseInventoryInApk(zip: ZipFile, inventoryFile: File, inventoryName: String) {
+    check(inventoryFile.isFile) {
+        "Required ${inventoryName} license inventory is missing: ${inventoryFile.absolutePath}"
+    }
+    val inventoryJson = inventoryFile.readText(Charsets.UTF_8).removePrefix("\uFEFF")
+    val entries = groovy.json.JsonSlurper().parseText(inventoryJson) as? List<*>
+        ?: error("${inventoryName} license inventory is not a JSON array.")
+    check(entries.isNotEmpty()) { "${inventoryName} license inventory is empty." }
+    entries.forEach { rawEntry ->
+        val entry = rawEntry as? Map<*, *> ?: error("${inventoryName} inventory contains an invalid entry.")
+        val bundlePath = entry["bundlePath"] as? String
+            ?: error("${inventoryName} inventory entry has no bundlePath.")
+        val files = entry["files"] as? List<*>
+            ?: error("${inventoryName} inventory entry has no files list.")
+        val expectedFileCount = (entry["licenseFileCount"] as? Number)?.toInt()
+            ?: error("${inventoryName} inventory entry has no licenseFileCount.")
+        check(files.size == expectedFileCount) {
+            "${inventoryName} inventory entry has an incomplete license-file list: ${bundlePath}"
+        }
+        if (files.isEmpty()) return@forEach
+        files.forEach { rawFile ->
+            val fileRecord = rawFile as? Map<*, *> ?: error("${inventoryName} inventory contains an invalid file record.")
+            val relativePath = fileRecord["path"] as? String
+                ?: error("${inventoryName} license file record has no path.")
+            val expectedHash = fileRecord["sha256"] as? String
+                ?: error("${inventoryName} license file record has no SHA-256.")
+            check(!bundlePath.startsWith("/") && !bundlePath.contains("..") &&
+                !relativePath.startsWith("/") && !relativePath.contains("..")) {
+                "${inventoryName} inventory contains an unsafe path."
+            }
+            val assetPath = ("assets/licenses/third-party/SBOM/" +
+                bundlePath.trimStart('/', '\\').replace('\\', '/') + "/" +
+                relativePath.trimStart('/', '\\').replace('\\', '/')).replace("//", "/")
+            val apkEntry = zip.getEntry(assetPath)
+                ?: error("Release APK is missing upstream license asset: ${assetPath}")
+            val actualHash = zip.getInputStream(apkEntry).use { input ->
+                val digest = MessageDigest.getInstance("SHA-256")
+                digest.update(input.readBytes())
+                digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+            }
+            check(actualHash.equals(expectedHash, ignoreCase = true)) {
+                "Release APK license asset hash mismatch for ${assetPath}: expected ${expectedHash}, got ${actualHash}"
+            }
+        }
+    }
+}
+
+val verifyReleaseRuntimeArtifactInventory = tasks.register("verifyReleaseRuntimeArtifactInventory") {
+    group = "verification"
+    description = "Verifies the resolved Release runtime artifacts against the generated SBOM license inventory."
+    mustRunAfter(collectReleaseRuntimeLicenseTexts)
+    doLast {
+        val gradleLicenseInventoryFile = rootProject.file("licenses/SBOM/gradle-runtime-license-inventory.json")
+        check(gradleLicenseInventoryFile.isFile) {
+            "Gradle runtime license inventory is missing: ${gradleLicenseInventoryFile.absolutePath}"
+        }
+        val rawInventory = groovy.json.JsonSlurper().parse(gradleLicenseInventoryFile) as? List<*>
+            ?: error("Gradle runtime license inventory is not a JSON array.")
+        val expectedArtifacts = rawInventory.associate { rawEntry ->
+            val entry = rawEntry as? Map<*, *> ?: error("Invalid Gradle runtime inventory entry.")
+            val key = listOf("group", "name", "version", "classifier", "artifactFileName")
+                .joinToString("|") { field -> entry[field]?.toString() ?: "" }
+            val hash = entry["artifactSha256"]?.toString()
+                ?: error("Gradle runtime inventory entry has no artifact SHA-256: $key")
+            key to hash
+        }
+        check(expectedArtifacts.size == rawInventory.size) {
+            "Gradle runtime license inventory contains duplicate artifact identities."
+        }
+        val actualArtifacts = configurations.getByName("releaseRuntimeClasspath")
+            .resolvedConfiguration.resolvedArtifacts
+        val actualArtifactGroups = actualArtifacts.groupBy { artifact ->
+            val moduleId = artifact.moduleVersion.id
+            val group = moduleId.group.ifBlank { "local" }
+            val classifier = artifact.classifier ?: "default"
+            listOf(group, artifact.name, moduleId.version, classifier, artifact.file.name).joinToString("|")
+        }
+        actualArtifactGroups.forEach { (identity, duplicates) ->
+            val hashes = duplicates.map { fileSha256(it.file) }.distinct()
+            check(hashes.size == 1) {
+                "Release runtime graph contains conflicting files for artifact identity $identity."
+            }
+        }
+        val actualArtifactHashes = actualArtifactGroups.mapValues { (_, duplicates) ->
+            fileSha256(duplicates.first().file)
+        }
+        check(actualArtifactHashes.keys == expectedArtifacts.keys) {
+            "Release runtime dependency graph changed after SBOM/license inventory generation."
+        }
+        expectedArtifacts.forEach { (key, expectedHash) ->
+            val actualHash = actualArtifactHashes[key]
+            check(actualHash == expectedHash) {
+                "Release runtime artifact hash differs from approved inventory for $key: expected $expectedHash, got $actualHash"
+            }
+        }
+        logger.lifecycle("Verified ${actualArtifactHashes.size} Release runtime artifacts against license inventory SHA-256 pins.")
+    }
+}
 val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeIntegrity") {
     group = "verification"
     description = "Verifies Arti and Lyrebird binaries in app-release.apk against pinned source Git blob IDs."
     dependsOn("assembleRelease")
+    dependsOn(verifyReleaseRuntimeArtifactInventory)
     doLast {
         val apkFile = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
         check(apkFile.isFile) { "Release APK is missing: ${apkFile.absolutePath}" }
@@ -316,6 +634,21 @@ val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeInte
                 }
                 logger.lifecycle("Verified release APK license asset: $path")
             }
+            verifyLicenseInventoryInApk(
+                zip,
+                rootProject.file("licenses/SBOM/arti-crate-license-inventory.json"),
+                "Arti"
+            )
+            verifyLicenseInventoryInApk(
+                zip,
+                rootProject.file("licenses/SBOM/lyrebird-module-license-inventory.json"),
+                "Lyrebird"
+            )
+            verifyLicenseInventoryInApk(
+                zip,
+                rootProject.file("licenses/SBOM/gradle-runtime-license-inventory.json"),
+                "Gradle runtime"
+            )
         }
     }
 }

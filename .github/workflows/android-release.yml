@@ -67,14 +67,27 @@ jobs:
           "DROP_OFF_RELEASE_VERSION=$versionName" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Release source validated: $tag ($tagCommit)"
 
-      - name: Generate resolved Gradle CycloneDX SBOM
+      - name: Verify committed native and Gradle SBOM evidence
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\gradlew.bat :app:cyclonedxBom --console=plain
-          if ($LASTEXITCODE -ne 0) { throw 'CycloneDX Gradle SBOM generation failed.' }
-          $bom = '.\app\build\reports\cyclonedx\bom.json'
-          if (-not (Test-Path $bom)) { throw "Gradle SBOM was not generated: $bom" }
+          $nativeBom = '.\licenses\SBOM\native-transitive.cdx.json'
+          $nativeReview = '.\licenses\SBOM\native-license-review.json'
+          $gradleBom = '.\licenses\SBOM\gradle-runtime.cdx.json'
+          $gradleInventory = '.\licenses\SBOM\gradle-runtime-license-inventory.json'
+          foreach ($path in @($nativeBom, $nativeReview, $gradleBom, $gradleInventory)) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Committed release evidence is missing: $path" }
+          }
+          $native = Get-Content -LiteralPath $nativeBom -Raw | ConvertFrom-Json
+          $gradle = Get-Content -LiteralPath $gradleBom -Raw | ConvertFrom-Json
+          if ($native.bomFormat -ne 'CycloneDX' -or $native.specVersion -ne '1.6' -or @($native.components).Count -lt 5) {
+            throw 'Committed native CycloneDX SBOM is malformed or incomplete.'
+          }
+          if ($gradle.bomFormat -ne 'CycloneDX' -or $gradle.specVersion -ne '1.6' -or @($gradle.components).Count -lt 1) {
+            throw 'Committed Gradle CycloneDX SBOM is malformed or empty.'
+          }
+          & .\gradlew.bat :app:verifyReleaseRuntimeArtifactInventory --console=plain
+          if ($LASTEXITCODE -ne 0) { throw 'Committed Gradle runtime inventory does not match the resolved Release graph.' }
 
       - name: Enforce binary redistribution license gate
         shell: powershell
@@ -143,9 +156,9 @@ jobs:
           Copy-Item $apk $releaseApk
           $releaseApkHash = (Get-FileHash -LiteralPath $releaseApk -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-connect-release.apk"
-          Copy-Item '.\app\build\reports\cyclonedx\bom.json' (Join-Path $out 'gradle-runtime.cdx.json')
+          Copy-Item '.\licenses\SBOM\gradle-runtime.cdx.json' (Join-Path $out 'gradle-runtime.cdx.json')
           Copy-Item '.\licenses\SBOM\native-transitive.cdx.json' (Join-Path $out 'native-transitive.cdx.json')
-          Copy-Item '.\docs\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
+          Copy-Item '.\licenses\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
           Copy-Item '.\LICENSE' (Join-Path $out 'DROP-OFF-LICENSE-Apache-2.0.txt')
           $source = Join-Path $out 'dropoff-connect-source.zip'
           & git archive --format=zip "--output=$source" HEAD

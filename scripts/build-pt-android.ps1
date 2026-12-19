@@ -5,6 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $LyrebirdVersion = '0.10.1'
+$LyrebirdExpectedCommit = '0332f937b7406783ce894a9e2d300333a82b4790'
 $GoVersion = '1.27.3'
 $GoZipSha256 = 'f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
@@ -76,23 +77,33 @@ if ($LASTEXITCODE -ne 0 -or $goVersionOutput -notmatch "go$([regex]::Escape($GoV
 # be reset by some network paths; retry it over HTTP/1.1, then fall back to the
 # tag archive from the same official GitLab project. Never substitute a fork.
 $LyrebirdRepo = 'https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird.git'
-$LyrebirdArchiveUrl = "https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/-/archive/$LyrebirdVersion/lyrebird-$LyrebirdVersion.zip"
+$LyrebirdArchiveUrl = "https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird/-/archive/$LyrebirdExpectedCommit/lyrebird-$LyrebirdExpectedCommit.zip"
 $SourceMarker = Join-Path $SourceRoot '.dropoff-source-origin'
 $sourceReady = $false
 
 if (Test-Path $SourceRoot) {
     $markerText = if (Test-Path $SourceMarker) { (Get-Content $SourceMarker -Raw).Trim() } else { '' }
     $hasProjectFiles = (Test-Path (Join-Path $SourceRoot 'go.mod')) -and (Test-Path (Join-Path $SourceRoot 'cmd\lyrebird'))
-    if ($hasProjectFiles -and ($markerText -in @("tor-project-tag=$LyrebirdVersion", "operator-supplied-archive-tag=$LyrebirdVersion"))) {
-        $sourceReady = $true
-    } else {
+    $hasGit = Test-Path (Join-Path $SourceRoot '.git')
+    if ($hasProjectFiles -and $markerText -eq "tor-project-commit=$LyrebirdExpectedCommit") {
+        if ($hasGit) {
+            $cachedCommit = (& git -C $SourceRoot rev-parse HEAD 2>$null | Out-String).Trim()
+            $sourceReady = ($LASTEXITCODE -eq 0 -and $cachedCommit -eq $LyrebirdExpectedCommit)
+        } else {
+            # Official archive URLs are pinned to the immutable commit SHA.
+            $sourceReady = $true
+        }
+    } elseif ($hasGit -and $hasProjectFiles) {
         $existingTag = (& git -C $SourceRoot describe --tags --exact-match 2>$null | Out-String).Trim()
-        if ($LASTEXITCODE -eq 0 -and $existingTag -eq $LyrebirdVersion -and $hasProjectFiles) {
-            "tor-project-tag=$LyrebirdVersion" | Set-Content -Path $SourceMarker -Encoding ASCII
+        $existingCommit = (& git -C $SourceRoot rev-parse HEAD 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $existingTag -eq $LyrebirdVersion -and $existingCommit -eq $LyrebirdExpectedCommit) {
+            "tor-project-commit=$LyrebirdExpectedCommit" | Set-Content -Path $SourceMarker -Encoding ASCII
             $sourceReady = $true
         } else {
             Remove-Item -Recurse -Force $SourceRoot
         }
+    } else {
+        Remove-Item -Recurse -Force $SourceRoot
     }
 }
 
@@ -100,38 +111,37 @@ if (-not $sourceReady) {
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         $cloneTemp = "$SourceRoot.clone-tmp"
         if (Test-Path $cloneTemp) { Remove-Item -Recurse -Force $cloneTemp }
-        Write-Host "Fetching official Lyrebird tag $LyrebirdVersion with Git (attempt $attempt/3)..." -ForegroundColor Cyan
+        Write-Host "Fetching official Lyrebird tag $LyrebirdVersion and validating commit pin (attempt $attempt/3)..." -ForegroundColor Cyan
         & git -c http.version=HTTP/1.1 -c http.maxRequests=2 clone --depth 1 --single-branch --branch $LyrebirdVersion $LyrebirdRepo $cloneTemp
         if ($LASTEXITCODE -eq 0) {
             $candidateTag = (& git -C $cloneTemp describe --tags --exact-match 2>$null | Out-String).Trim()
+            $candidateCommit = (& git -C $cloneTemp rev-parse HEAD 2>$null | Out-String).Trim()
             $candidateFiles = (Test-Path (Join-Path $cloneTemp 'go.mod')) -and (Test-Path (Join-Path $cloneTemp 'cmd\lyrebird'))
-            if ($candidateTag -eq $LyrebirdVersion -and $candidateFiles) {
+            if ($candidateTag -eq $LyrebirdVersion -and
+                $candidateCommit -eq $LyrebirdExpectedCommit -and
+                $candidateFiles) {
                 Move-Item -LiteralPath $cloneTemp -Destination $SourceRoot
-                "tor-project-tag=$LyrebirdVersion" | Set-Content -Path $SourceMarker -Encoding ASCII
+                "tor-project-commit=$LyrebirdExpectedCommit" | Set-Content -Path $SourceMarker -Encoding ASCII
                 $sourceReady = $true
                 break
             }
             if (Test-Path $cloneTemp) { Remove-Item -Recurse -Force $cloneTemp }
-            throw "Git clone returned success but Lyrebird tag/source validation failed (tag='$candidateTag')."
+            throw "Git clone returned success but Lyrebird tag/source validation failed (tag='$candidateTag', commit='$candidateCommit', expected='$LyrebirdExpectedCommit')."
         }
         if (Test-Path $cloneTemp) { Remove-Item -Recurse -Force $cloneTemp }
         if ($attempt -lt 3) { Start-Sleep -Seconds (3 * $attempt) }
     }
 
     if (-not $sourceReady) {
-        $archivePath = Join-Path $DownloadRoot "lyrebird-$LyrebirdVersion.zip"
+        $archivePath = Join-Path $DownloadRoot "lyrebird-$LyrebirdExpectedCommit.zip"
         $archiveReady = $false
-        $operatorSuppliedArchive = $false
-        if ($env:LYREBIRD_SOURCE_ARCHIVE -and (Test-Path $env:LYREBIRD_SOURCE_ARCHIVE)) {
-            Copy-Item -LiteralPath $env:LYREBIRD_SOURCE_ARCHIVE -Destination $archivePath -Force
-            $archiveReady = $true
-            $operatorSuppliedArchive = $true
-            Write-Host 'Using user-supplied Lyrebird source archive; validating project layout.' -ForegroundColor Yellow
-        } else {
-            $curl = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
+        if ($env:LYREBIRD_SOURCE_ARCHIVE) {
+            throw 'Operator-supplied Lyrebird archives are disabled: production builds require the official immutable commit archive.'
+        }
+        $curl = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
             for ($attempt = 1; $attempt -le 3 -and -not $archiveReady; $attempt++) {
                 if (Test-Path $archivePath) { Remove-Item -Force $archivePath }
-                Write-Host "Downloading official Lyrebird tag archive (attempt $attempt/3)..." -ForegroundColor Cyan
+                Write-Host "Downloading official immutable Lyrebird commit archive (attempt $attempt/3)..." -ForegroundColor Cyan
                 if ($curl) {
                     $curlPath = $curl.Source
                     & $curlPath '--fail' '--location' '--show-error' '--retry' '4' '--retry-delay' '3' '--connect-timeout' '30' '--max-time' '900' '--output' $archivePath $LyrebirdArchiveUrl
@@ -153,10 +163,9 @@ if (-not $sourceReady) {
                     if ($attempt -lt 3) { Start-Sleep -Seconds (3 * $attempt) }
                 }
             }
-        }
 
         if (-not $archiveReady) {
-            throw "Unable to fetch official Lyrebird ${LyrebirdVersion}: Git clone failed after 3 attempts and the official tag archive could not be downloaded. Check access to gitlab.torproject.org, or set LYREBIRD_SOURCE_ARCHIVE to a ZIP of the exact official $LyrebirdVersion tag."
+            throw "Unable to fetch official Lyrebird commit ${LyrebirdExpectedCommit}: Git clone failed after 3 attempts and the immutable commit archive could not be downloaded. Check access to gitlab.torproject.org."
         }
 
         $extractRoot = Join-Path $BuildRoot 'source-archive-extract'
@@ -170,8 +179,7 @@ if (-not $sourceReady) {
             if (-not $goMod) { throw 'Downloaded archive does not contain the expected Lyrebird go.mod and cmd/lyrebird source layout.' }
             $candidateRoot = $goMod.DirectoryName
             Move-Item -LiteralPath $candidateRoot -Destination $SourceRoot
-            $markerValue = if ($operatorSuppliedArchive) { "operator-supplied-archive-tag=$LyrebirdVersion" } else { "tor-project-tag=$LyrebirdVersion" }
-            $markerValue | Set-Content -Path $SourceMarker -Encoding ASCII
+            "tor-project-commit=$LyrebirdExpectedCommit" | Set-Content -Path $SourceMarker -Encoding ASCII
             $sourceReady = $true
         } finally {
             if (Test-Path $extractRoot) { Remove-Item -Recurse -Force $extractRoot }
@@ -183,8 +191,14 @@ if (-not $sourceReady -or -not (Test-Path (Join-Path $SourceRoot 'go.mod')) -or 
     throw "Lyrebird $LyrebirdVersion source validation failed; refusing to build an unverified source tree."
 }
 $sourceMarkerText = (Get-Content $SourceMarker -Raw).Trim()
-if ($sourceMarkerText -notin @("tor-project-tag=$LyrebirdVersion", "operator-supplied-archive-tag=$LyrebirdVersion")) {
+if ($sourceMarkerText -ne "tor-project-commit=$LyrebirdExpectedCommit") {
     throw "Lyrebird source marker mismatch: $sourceMarkerText"
+}
+if (Test-Path (Join-Path $SourceRoot '.git')) {
+    $resolvedSourceCommit = (& git -C $SourceRoot rev-parse HEAD 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $resolvedSourceCommit -ne $LyrebirdExpectedCommit) {
+        throw "Lyrebird source commit mismatch: resolved '$resolvedSourceCommit', expected '$LyrebirdExpectedCommit'."
+    }
 }
 
 $oldGoOs = $env:GOOS
@@ -289,6 +303,7 @@ try {
         "lyrebird=$LyrebirdVersion"
         "go=$GoVersion"
         "source_marker=$sourceMarkerText"
+        "source_commit=$LyrebirdExpectedCommit"
         "module_inventory=$moduleInventoryStatus"
         'target=android/arm64'
         'cgo=enabled'

@@ -23,27 +23,27 @@
 - [ ] IPv4/IPv6, DNS, Wi-Fi/cellular handover и fail-closed fault injection.
 - [ ] Проверка Arti/Lyrebird child process cleanup после аварийного сброса.
 - [x] Первичная инвентаризация прямых зависимостей и upstream-лицензий; см. docs/THIRD_PARTY_NOTICES.md.
-- [x] Добавлен CycloneDX Gradle plugin 3.6.1 и задача генерации aggregate app dependency SBOM (direct + transitive).
+- [x] CycloneDX Gradle plugin 3.6.1 настроен на точный `releaseRuntimeClasspath`; aggregate SBOM включает resolved runtime graph, а unresolved dependencies блокируют генерацию.
 - [x] Добавлен direct native component inventory (не полный SBOM).
-- [ ] Полный SPDX/CycloneDX SBOM, транзитивный Rust/Go license inventory и проверка состава AAR/APK.
+- [x] Реализован native/transitive CycloneDX collector для Arti, Lyrebird и libXray AAR; он запускается отдельно на trusted `main` через `native-sbom.yml`, а не на каждом PR. Официальный inventory и human review остаются release blockers.
 - [x] Добавлен экран приложения «Открытые лицензии»; Gradle вкладывает известные license assets в APK, Release integrity task проверяет их наличие.
-- [ ] Дополнить assets полными upstream Arti/Lyrebird/transitive LICENSE/NOTICE текстами и сформировать полный distribution bundle.
-- [ ] Опубликовать исходный код Xray-core соответствующей версии/commit вместе с MPL-2.0 notices и инструкцией получения для пользователей бинарного приложения.
+- [x] Реализовано извлечение Arti/Lyrebird/Go module/libXray и Gradle runtime LICENSE/NOTICE/COPYING текстов, SHA-256 inventory, APK asset verification и notices-bundle preparation. Fast PR validation run #96 успешно проверил Android/Gradle build и runtime inventory; официальный native artifact с `main` ещё требуется.
+- [x] Release workflow формирует pinned Xray-core source archive и SHA-256 рядом с MPL-2.0 notices. [ ] Проверить официальный generated artifact перед публикацией.
 - [ ] Проверка redaction логов и отсутствие секретов в artifacts.
 - [ ] Privacy notice: какие данные остаются локально, какие передаются провайдеру.
 
 ## Релиз
 
 - [x] Добавлен локальный signing bootstrap и загрузка keystore в GitHub Actions Secrets.
-- [ ] Создать production keystore на машине владельца, проверить две offline backup-копии и загрузить secrets.
+- [x] Создан постоянный production keystore v2, fingerprint закреплён, пять signing secrets загружены в `production` environment. [ ] Подтвердить две зашифрованные offline backup-копии keystore и паролей.
 - [x] Добавлен tag-triggered Release workflow с production environment и certificate fingerprint pin.
-- [ ] Настроить GitHub `production` environment approvals и tag ruleset.
+- [x] `production` environment ограничен тегами `v*`; tag ruleset активен и блокирует update/delete. Required reviewers намеренно отключены по решению оператора; администраторский bypass environment оставлен включённым.
 - [ ] Выполнить Release build с production signing на TWS runner.
 - [ ] Проверка подписи, versionCode, SHA-256 и соответствия source commit.
 - [ ] Workflow публикует только Release APK, не Debug APK.
 - [x] Добавлен fail-closed license gate для tag workflow.
-- [ ] Сформировать native transitive SBOM, upstream Arti/Lyrebird license texts, заполнить license review и human approval; gate пока намеренно блокирует публикацию.
-- [ ] Changelog, release notes, source archive и checksums.
+- [x] Native SBOM и upstream license collector реализованы; `native-sbom.yml` формирует combined native/Gradle evidence только на trusted `main`. PR validation ограничена Android build, PowerShell syntax и Gradle runtime SBOM/inventory. Release gate сверяет review queue, SBOM/inventory digests, license texts и source pins. [ ] Выполнить официальный main run; [ ] commit generated evidence; [ ] провести human review; [ ] создать digest-bound `licenses/RELEASE_APPROVED.md`. Gate намеренно блокирует публикацию до этих действий.
+- [ ] Подготовить changelog и release notes. [x] Release workflow генерирует source archive, SHA256SUMS и BUILD-MANIFEST.
 - [ ] Проверка установки/обновления поверх предыдущей версии без потери профилей.
 - [ ] Проверка удаления и миграции данных.
 
