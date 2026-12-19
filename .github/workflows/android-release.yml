@@ -146,10 +146,18 @@ jobs:
             "Built at UTC: $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))"
           ) | Out-File -FilePath (Join-Path $out 'BUILD-MANIFEST.txt') -Encoding utf8
 
-          Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
-            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $($_.Name)"
-          } | Out-File -FilePath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
+          $sumPath = Join-Path $out 'SHA256SUMS.txt'
+          $sumLines = Get-ChildItem -LiteralPath $out -File |
+            Where-Object { $_.FullName -ne $sumPath } |
+            Sort-Object Name |
+            ForEach-Object {
+              $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $($_.Name)"
+            }
+          [IO.File]::WriteAllLines($sumPath, [string[]]$sumLines, [Text.Encoding]::ASCII)
+          if ((Get-Content -LiteralPath $sumPath).Count -lt 1) {
+            throw 'SHA256SUMS.txt was not generated or contains no entries.'
+          }
 
       - name: Publish GitHub Release and upload verified assets
         shell: powershell
@@ -164,16 +172,34 @@ jobs:
             Accept = 'application/vnd.github+json'
             'X-GitHub-Api-Version' = '2022-11-28'
           }
+          $changelog = Get-Content '.\CHANGELOG.md' -Raw
+          $sectionPattern = '(?ms)^##\s+' + [regex]::Escape($env:DROP_OFF_RELEASE_VERSION) + '[^\r\n]*\r?\n(.*?)(?=^##\s|\z)'
+          $section = [regex]::Match($changelog, $sectionPattern)
+          if (-not $section.Success) {
+            throw "CHANGELOG.md has no release-notes section for $($env:DROP_OFF_RELEASE_VERSION)."
+          }
+          $releaseNotes = $section.Groups[1].Value.Trim()
+          if ([string]::IsNullOrWhiteSpace($releaseNotes)) {
+            throw "Release notes for $($env:DROP_OFF_RELEASE_VERSION) are empty."
+          }
           $body = @"
-          DROP//OFF Connect $($env:DROP_OFF_RELEASE_VERSION)
+          ## DROP//OFF Connect $($env:DROP_OFF_RELEASE_VERSION)
 
-          This release was built from reviewed main commit $($env:DROP_OFF_RELEASE_COMMIT).
-          The APK is production-signed; its signer fingerprint is recorded in BUILD-MANIFEST.txt.
-          SHA-256 checksums, first-party and third-party notices, the pinned Xray-core source archive, and the source archive are attached.
+          $releaseNotes
 
-          No full dependency license audit or complete SBOM is claimed by this release.
+          ---
 
-          Xray-core MPL-2.0 corresponding source is attached as a separate source archive at the exact pinned upstream commit.
+          ## Verified build
+
+          - Source commit: [$($env:DROP_OFF_RELEASE_COMMIT)](https://github.com/$repo/commit/$($env:DROP_OFF_RELEASE_COMMIT))
+          - Production APK: signed and verified with the pinned release certificate.
+          - APK SHA-256: see `dropoff-connect-release.apk.sha256` and `SHA256SUMS.txt`.
+          - Build manifest: `BUILD-MANIFEST.txt`.
+          - Source snapshot and license materials are attached.
+
+          ## Scope and limitations
+
+          This release does not claim a complete dependency SBOM, independent security audit, or physical-device acceptance. See repository `SECURITY.md` and `docs/BUILD_STATUS.md` for current verification boundaries.
           "@
           $payload = @{
             tag_name = $tag
