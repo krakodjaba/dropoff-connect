@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.4.0-p4.3.0-runtime-recovery — candidate
+## 0.4.0-p4.3.2-runtime-recovery — candidate
 
-Latest verification: [Android CI run #38 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50529354527). Unit tests, Debug APK build, native integrity and artifact upload passed. Debug artifact: `dropoff-mobile-debug-38`. Physical-device acceptance and gateway packet capture remain pending. This is not a production release.
+Candidate notes for the p4.3.2 production packaging attempt. Automated CI #41 passed on the preceding main commit; this candidate still requires its own PR validation, post-merge CI, signed Release build, and published asset verification. Physical-device acceptance and gateway packet capture remain pending.
 
 - Fixed share-link import model: standalone local profile instead of clearing the subscription list.
 - Added node merging, duplicate outbound deduplication and tag-conflict resolution.
@@ -32,3 +32,6 @@ Latest verification: [Android CI run #38 — SUCCESS](https://github.com/krakodj
 - Adaptive TLS/REALITY parameter recovery.
 - Improved connection cards and per-node diagnostics.
 - Expanded Xray routing matchers and visual rule builder.
+
+- Hardened production release packaging: generate SHA-256 manifest without attempting to hash the manifest itself.
+- GitHub Release description is populated from this version's changelog section and includes build provenance and verification scope.
