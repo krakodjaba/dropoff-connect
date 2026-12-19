@@ -214,7 +214,7 @@ try {
         'cyclonedx', '--manifest-path', $artiManifest, '--format', 'json',
         '--describe', 'binaries', '--target', $artiTarget,
         '--no-default-features', '--features', $artiFeatures,
-        '--spec-version', '1.6', '--override-filename', 'arti-native'
+        '--spec-version', '1.6'
     ) 'cargo-cyclonedx failed for the pinned Arti feature set'
 } finally {
     Pop-Location
