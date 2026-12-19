@@ -22,7 +22,7 @@
 - Локальные журналы ограничены по размеру; редактирование секретов — best effort.
 - Arti/Lyrebird binaries закреплены SHA-256 Git blob pins; Gradle проверяет исходные файлы и APK entries.
 - RuntimeStopCoordinator пытается остановить Xray и Arti независимо и не закрывает TUN при неподтверждённой остановке компонентов.
-- В P4.3.0 кандидат добавляет force-stop Arti и bounded fallback для встроенного Xray; если штатная остановка зависает, процесс приложения может быть завершён для прекращения native Xray.
+- В линии P4.3.x Runtime Recovery реализованы force-stop Arti и bounded fallback для встроенного Xray; если штатная остановка зависает, процесс приложения может быть завершён для прекращения native Xray. Это recovery-поведение требует проверки на целевом физическом устройстве и не считается доказательством fail-closed без packet capture.
 
 ## Жизненный цикл и fail-closed
 
