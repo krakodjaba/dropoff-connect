@@ -98,7 +98,7 @@ jobs:
           }
 
       - name: Collect native SBOM and upstream license texts
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           & .\scripts\collect-native-sbom.ps1 -OutputDirectory (Join-Path $PWD 'licenses\SBOM')
