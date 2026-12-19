@@ -168,6 +168,20 @@ Release workflow блокирует публикацию при отсутств
 
 **SBOM и license inventory gates удалены.** Стандартный CI и production Release не генерируют и не проверяют SBOM, не строят транзитивные license inventories и не требуют digest-bound human approval. Репозиторий не заявляет о выполнении полного аудита лицензий. Известные dependency declarations, lock-файлы, source pins, исходники и checked-in LICENSE/NOTICE сохранены для самостоятельного исследования. Отдельный `native-sbom.yml` оставлен как необязательный ручной исследовательский workflow и не влияет на публикацию.
 
+## 9. Лицензии и происхождение компонентов
+
+Корневой Apache-2.0 распространяется только на first-party файлы, права на которые принадлежат правообладателям проекта. Сторонние компоненты сохраняют собственные условия:
+
+- libXray wrapper — MIT;
+- Xray-core — MPL-2.0; release packaging прикладывает source archive закреплённого upstream commit и checksum;
+- Arti — upstream dual-license Apache-2.0 OR MIT;
+- Lyrebird — upstream module tree содержит BSD notice blocks;
+- AndroidX/Jetpack, Kotlin, coroutines и ZXing — известные прямые зависимости с собственными upstream license declarations.
+
+Этот список не является полным транзитивным dependency inventory. Состав Rust crates Arti, Go modules Lyrebird, Android runtime graph и все вложенные AAR/native payloads не заявляются как полностью проаудированные. В CI/release нет автоматической генерации SBOM, транзитивной license inventory или digest-bound human approval. Исходники, версии, lock-файлы, source pins и доступные LICENSE/NOTICE материалы сохранены для самостоятельного исследования.
+
+Подробный неполный список известных компонентов: `docs/THIRD_PARTY_NOTICES.md`; материалы поставки: `licenses/README.md`.
+
 ## 10. Проверки и ограничения
 
 Тесты лежат в \`app/src/test\`. Критические группы: routing, Tor policy, runtime stop coordinator, subscription parsing, Observatory, local proxy security и diagnostic redaction.
