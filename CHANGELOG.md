@@ -11,7 +11,8 @@ This pre-release includes runtime recovery and profile/subscription handling fix
 - Successful rollback after startup failure publishes DISCONNECTED to permit retry.
 - Added emergency runtime reset by holding the main button for five seconds.
 - Removed hard-coded ADB IP/port from CI diagnostics; target is discovered dynamically or via DROP_OFF_ADB_DEVICE.
-- Disabled automatic Debug APK publication to GitHub Releases until production signing is configured.
+- Debug APKs remain development artifacts and are not published as production Releases.
+- Production Release publication requires the configured signing identity and signature verification.
 - Fixed Hysteria2/Hysteria outbound endpoint extraction from settings.servers arrays; added unit tests for both forms.
 
 ## 0.4.0-p4.2.0-ui-polish
