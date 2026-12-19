@@ -701,6 +701,11 @@ try {
     $env:GOSUMDB = $oldGoSumDb
     $env:GOPROXY = $oldGoProxy
     $env:GOTOOLCHAIN = $oldGoToolchain
+    $env:CC = $oldCc
+    $env:CXX = $oldCxx
+    $env:CGO_CFLAGS = $oldCgoCflags
+    $env:CGO_CXXFLAGS = $oldCgoCxxflags
+    $env:CGO_LDFLAGS = $oldCgoLdFlags
 }
 $cyclonedxGoMod = Join-Path $goBin 'cyclonedx-gomod.exe'
 if (-not (Test-Path $cyclonedxGoMod)) { throw "cyclonedx-gomod $cyclonedxGoModVersion was not installed." }
@@ -744,10 +749,50 @@ $oldGoToolchain = $env:GOTOOLCHAIN
 $oldGoFlags = $env:GOFLAGS
 $oldGoSumDb = $env:GOSUMDB
 $oldGoProxy = $env:GOPROXY
+$oldCc = $env:CC
+$oldCxx = $env:CXX
+$oldCgoCflags = $env:CGO_CFLAGS
+$oldCgoCxxflags = $env:CGO_CXXFLAGS
+$oldCgoLdFlags = $env:CGO_LDFLAGS
 try {
     $env:GOOS = 'android'
     $env:GOARCH = 'arm64'
     $env:CGO_ENABLED = '1'
+
+    # Lyrebird's Android build uses cgo. go list (called by cyclonedx-gomod)
+    # must see the same NDK compiler and target flags as build-pt-android.ps1;
+    # otherwise it falls back to host gcc/cc and cannot load ./cmd/lyrebird.
+    $ndkPath = if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_NDK_HOME)) {
+        $env:ANDROID_NDK_HOME
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:ANDROID_NDK_ROOT)) {
+        $env:ANDROID_NDK_ROOT
+    } else {
+        $ndkRoot = Join-Path $env:ANDROID_HOME 'ndk'
+        if (Test-Path -LiteralPath $ndkRoot -PathType Container) {
+            $candidate = Get-ChildItem -LiteralPath $ndkRoot -Directory |
+                Sort-Object Name -Descending | Select-Object -First 1
+            if ($candidate) { $candidate.FullName } else { '' }
+        } else { '' }
+    }
+    if ([string]::IsNullOrWhiteSpace($ndkPath) -or -not (Test-Path -LiteralPath $ndkPath -PathType Container)) {
+        throw 'Android NDK is required to resolve the Lyrebird Android/arm64 cgo package graph.'
+    }
+    $ndkPrebuiltRoot = Join-Path $ndkPath 'toolchains\llvm\prebuilt'
+    $ndkPrebuilt = Get-ChildItem -LiteralPath $ndkPrebuiltRoot -Directory |
+        Where-Object { $_.Name -match '^windows-x86_64' } | Select-Object -First 1
+    if (-not $ndkPrebuilt) { throw "Windows NDK LLVM toolchain was not found under $ndkPrebuiltRoot" }
+    $ndkClang = Join-Path $ndkPrebuilt.FullName 'bin\clang.exe'
+    if (-not (Test-Path -LiteralPath $ndkClang -PathType Leaf)) {
+        throw "Android NDK clang.exe was not found: $ndkClang"
+    }
+    $androidTargetFlag = '--target=aarch64-linux-android28'
+    $env:CC = $ndkClang
+    $env:CXX = $ndkClang
+    $env:CGO_CFLAGS = $androidTargetFlag
+    $env:CGO_CXXFLAGS = $androidTargetFlag
+    $env:CGO_LDFLAGS = "$androidTargetFlag -Wl,-z,max-page-size=16384"
+    Write-Host "Lyrebird SBOM target compiler: $ndkClang ($androidTargetFlag)"
+
     # Match build-pt-android.ps1 exactly: it clears GOFLAGS for the shipped binary.
     $env:GOFLAGS = ''
     $env:GOSUMDB = 'sum.golang.org'
