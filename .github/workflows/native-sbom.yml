@@ -166,10 +166,13 @@ jobs:
             }
           }
           $nativeProperties = @($bom.metadata.properties)
-          foreach ($propertyName in @('dropoff:rustc-version', 'dropoff:cargo-version', 'dropoff:arti-cargo-lock-sha256', 'dropoff:arti-cargo-metadata-sha256', 'dropoff:arti-license-inventory-sha256', 'dropoff:lyrebird-license-inventory-sha256', 'dropoff:lyrebird-go-sum-sha256')) {
+          foreach ($propertyName in @('dropoff:rustc-version', 'dropoff:cargo-version', 'dropoff:arti-source-commit', 'dropoff:arti-source-archive-sha256', 'dropoff:arti-cargo-lock-sha256', 'dropoff:arti-cargo-metadata-sha256', 'dropoff:arti-license-inventory-sha256', 'dropoff:lyrebird-license-inventory-sha256', 'dropoff:lyrebird-go-sum-sha256')) {
             if (@($nativeProperties | Where-Object { $_.name -eq $propertyName -and -not [string]::IsNullOrWhiteSpace([string]$_.value) }).Count -ne 1) {
               throw "Native SBOM is missing provenance property: $propertyName"
             }
+          }
+          if (@($nativeProperties | Where-Object { $_.name -eq 'dropoff:arti-source-archive-sha256' -and [string]$_.value -match '^[0-9a-f]{64}$' }).Count -ne 1) {
+            throw 'Native SBOM does not record the Arti upstream source archive digest.'
           }
           if (@($nativeProperties | Where-Object { $_.name -eq 'dropoff:go-version' -and [string]$_.value -match 'go1\.27\.3' }).Count -ne 1) {
             throw 'Native SBOM does not record Go 1.27.3.'
@@ -179,6 +182,7 @@ jobs:
           }
           $requiredNativeValues = @{
             'dropoff:arti-version' = '2.9.0'
+            'dropoff:arti-source-commit' = '1feb307b60d84e6e87d5477728d2465b785e2f42'
             'dropoff:arti-target' = 'aarch64-linux-android'
             'dropoff:arti-features' = 'tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite'
             'dropoff:lyrebird-version' = '0.10.1'
