@@ -70,8 +70,10 @@ jobs:
       - name: Prepare MPL source and notices bundle
         shell: powershell
         run: |
+          $ErrorActionPreference = 'Stop'
+          # This is a PowerShell script, not a native process. Let terminating
+          # PowerShell errors fail the step; $LASTEXITCODE is not its exit status.
           & .\scripts\prepare-release-license-bundle.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Release license bundle preparation failed.' }
 
       - name: Materialize temporary signing keystore
         shell: powershell
