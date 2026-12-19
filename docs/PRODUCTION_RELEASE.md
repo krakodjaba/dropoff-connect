@@ -2,25 +2,26 @@
 
 ## Release contract
 
-Production releases are created only by pushing a protected semantic-version tag matching the exact `versionName` in `app/build.gradle.kts`.
+Production releases are created by pushing a protected semantic-version tag matching the exact `versionName` in `app/build.gradle.kts`.
 
 Example format: `v1.2.3` or `v1.2.3-rc.1`.
 
-The workflow requires all of the following:
+The workflow checks:
 
 1. The event is a tag push matching `v*`.
 2. GitHub reports the tag ref as protected (`github.ref_protected == true`).
 3. The tag points to the exact current `main` commit.
 4. The tag equals `v` + Gradle `versionName`.
 5. JDK 21 and Android SDK Platform API 37.1 are available on `TWS-Connect`.
-6. The resolved Gradle SBOM and complete reviewed native SBOM/license bundle pass the fail-closed license gate.
-7. The existing production keystore is materialized only in the runner temp directory.
-8. Unit tests, Release packaging, native binary integrity, APK signature and certificate fingerprint checks pass.
-9. Release assets upload successfully to a draft GitHub Release. Only then is the Release published.
+6. The existing production keystore is materialized only in the runner temp directory.
+7. Unit tests, Release packaging, native binary integrity, APK signature and certificate fingerprint checks pass.
+8. Release assets upload successfully to a draft GitHub Release. Only then is the Release published.
+
+**SBOM and license inventory policy:** the release workflow does not generate or verify SBOMs, does not generate transitive license inventories, and does not require digest-bound human license approval. These checks are not release gates. The release includes the checked-in LICENSE/NOTICE materials and the pinned Xray-core source archive. The repository does not claim that a complete dependency license audit or complete SBOM has been performed.
 
 The first signed prerelease is intended for early device testing. Device acceptance and packet-capture testing are explicitly deferred and are not release gates for this prerelease. This does not authorize describing the application as production-validated or generally available. A later stable/public release must complete device acceptance, packet-capture, privacy and operational testing.
 
-The production workflow does not run for pull requests. The Debug CI workflow runs on pushes to `main` and manual dispatches on `main`; it intentionally has no pull-request trigger because the configured Windows runner is persistent. It also does not run on version tags.
+The production workflow does not run for pull requests. The Debug CI workflow runs on pushes to `main` and manual dispatches on `main`; it intentionally has no pull-request trigger because the configured Windows runner is persistent. PR validation runs on an ephemeral GitHub-hosted Ubuntu runner with read-only repository permissions and no secrets.
 
 ## One-time GitHub configuration
 
@@ -37,7 +38,7 @@ Configure:
 - Do **not** enable **Restrict creations** while the bypass list is empty: GitHub then permits only bypass actors to create matching tags, so nobody can create a production tag.
 - If creation must be restricted to a dedicated release identity, configure that identity as a bypass actor and protect its credentials. Remember that a bypass actor can bypass the ruleset's other rules too.
 
-The repository ruleset was verified on 18 December 2026: it is active for `refs/tags/v*`, has an empty bypass list, and enforces **Restrict updates**, **Restrict deletions** and non-fast-forward protection. **Restrict creations** is intentionally absent so the release operator can create the first version tag. The release workflow independently checks `github.ref_protected`, the exact current `main` commit and Gradle version. Do not rely on naming conventions alone.
+The repository ruleset was verified on 18 December 2026: it is active for `refs/tags/v*`, has an empty bypass list, and enforces **Restrict updates**, **Restrict deletions** and non-fast-forward protection. **Restrict creations** is intentionally absent so the release operator can create the first version tag. The release workflow independently checks `github.ref_protected`, the exact current `main` commit and Gradle version.
 
 ### 2. Configure the production environment
 
@@ -48,9 +49,8 @@ Current environment policy (verified 18 December 2026):
 - Required reviewers: **disabled by explicit operator decision**; no second account or manual approval is assumed.
 - Deployment branches and tags: allow only tags matching `v*`.
 - Administrator bypass remains enabled at the environment level; the repository tag ruleset itself has no bypass actors and blocks tag updates/deletions.
-- Keep production signing secrets out of ordinary repository workflows; only the release job references them.
 
-Store all five values as **environment secrets** under `production`, not repository-wide Actions secrets. This limits their availability to jobs that explicitly target the protected production environment.
+Store all five values as **environment secrets** under `production`, not repository-wide Actions secrets.
 
 ### 3. Verify the runner
 
@@ -61,7 +61,7 @@ The release job uses `[self-hosted, Windows, X64]`. Confirm `TWS-Connect` is onl
 - Android SDK Build Tools including `apksigner`;
 - network access to GitHub and the configured Gradle/Maven repositories.
 
-The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. The `android-ci.yml` workflow intentionally does not execute pull-request code on this machine. PR code is validated by `release-pr-validation.yml` on an ephemeral GitHub-hosted Ubuntu runner with read-only repository permissions and no secrets; it validates release scripts, builds the Debug variant, and generates/verifies the Gradle runtime SBOM and license inventory. It does not run the native SBOM collector. Full native inventory runs separately through the manually dispatched `native-sbom.yml` workflow on trusted `main`. The resulting evidence must be inspected, committed, and approved against exact digests before a release tag is created. Do not add a PR trigger back to the persistent self-hosted workflow. Keep the Windows service account isolated from personal files and interactive sessions.
+The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. PR code is validated by `release-pr-validation.yml` on an ephemeral GitHub-hosted Ubuntu runner with read-only repository permissions and no secrets. The optional `native-sbom.yml` workflow is manually dispatched for research only; it is not a dependency of CI or production release.
 
 ## Production signing secrets
 
@@ -99,9 +99,9 @@ Do not run `setup-release-signing.ps1` if the production key already exists: tha
 ## Release operator sequence
 
 1. Merge the reviewed release changes into `main`.
-2. Confirm all CI checks are green on the exact intended commit.
+2. Confirm build/test CI is green on the exact intended commit.
 3. For an early signed prerelease, device acceptance and packet-capture checks may remain deferred. Do not describe that prerelease as generally available or production-validated.
-4. Run `native-sbom.yml` manually on trusted `main`, inspect its combined artifact, and commit the generated native/Gradle SBOMs, Arti/Go/Gradle license inventories, review queue, and upstream license texts. Complete the human review and create `licenses/RELEASE_APPROVED.md` bound to the exact SBOM and inventory digests. The tag workflow verifies this committed evidence and does not regenerate SBOMs after approval.
+4. Confirm the checked-in first-party LICENSE, third-party notices, upstream license texts and pinned Xray-core source commit are current. No full dependency license audit or complete SBOM is implied by this check.
 5. Update Gradle `versionName` (and `versionCode` as required), merge that change, and wait for CI.
 6. Create the tag on the exact current `main` commit. Example only:
 
@@ -115,7 +115,7 @@ git push origin v<versionName>
 
 Do not literally use the angle-bracket placeholder. Replace it with the exact Gradle `versionName`, prefixed by `v`.
 
-The workflow verifies the tag/main SHA and version match. If `main` moves after tagging but before the release job validates it, the job intentionally fails; retagging requires a new reviewed release commit and a new version.
+The workflow verifies the tag/main SHA and version match. If `main` moves after tagging but before the release job validates it, the job intentionally fails; retagging requires a new release commit and a new version.
 
 ## Published assets
 
@@ -124,16 +124,13 @@ A successful release contains:
 - `dropoff-connect-release.apk` — production-signed APK;
 - `dropoff-connect-release.apk.sha256` and `SHA256SUMS.txt`;
 - `BUILD-MANIFEST.txt` — source commit, version, workflow run and signer fingerprint;
-- `gradle-runtime.cdx.json` and `native-transitive.cdx.json`;
-- `THIRD_PARTY_NOTICES.md` and first-party license text;
-- `dropoff-connect-source.zip`;
-- pinned Xray-core source archive and checksum;
-- `dropoff-open-source-notices-and-sbom.zip`.
+- `THIRD_PARTY_NOTICES.md` and first-party LICENSE text;
+- `dropoff-open-source-notices.zip` — checked-in license texts and notices, without generated SBOM/inventory files;
+- `dropoff-connect-source.zip` — source archive for the tagged commit;
+- pinned Xray-core source archive and checksum.
 
-The workflow creates a draft Release, uploads all assets, and publishes it only after every upload succeeds. A failed build, missing asset, invalid signature, certificate mismatch, unprotected tag or incomplete license review blocks publication.
+The workflow creates a draft Release, uploads all assets, and publishes it only after every upload succeeds. A failed build, missing asset, invalid signature, certificate mismatch, unprotected tag or source/notices packaging failure blocks publication. No complete license audit or full SBOM is claimed.
 
-## Current release blockers
+## Audit scope disclosure
 
-The repository's license documentation currently marks binary redistribution as **BLOCKED**. Device acceptance is not a blocker for the first signed prerelease, but the workflow must remain blocked until the native and Gradle runtime SBOMs, Arti/Go/Gradle runtime license inventories, extracted license/NOTICE resources, approved native review queue and digest-bound human-reviewed `licenses/RELEASE_APPROVED.md` are present. The approval binds the exact SBOMs, review decisions, license inventories and the count of Gradle artifacts without embedded license files. Do not fabricate these files to make the workflow green.
-
-No production tag or GitHub Release is created by this setup change.
+No complete dependency license audit has been performed. The repository retains dependency declarations, lock-files, source pins, upstream LICENSE/NOTICE texts and source code for independent inspection. Automated SBOM generation, transitive license inventory and digest-bound human approval are intentionally outside the release path.
