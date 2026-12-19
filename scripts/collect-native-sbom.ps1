@@ -200,40 +200,89 @@ arti = { version = "$artiVersion", default-features = false, features = ["tokio"
 if (-not $artiSource) { throw "Arti $artiVersion source was not found in the Cargo registry cache." }
 
 # The crates.io package omits the upstream root LICENSE files. Retrieve the exact
-# Tor Project release commit separately and verify its workspace version before
-# using its license texts as provenance for the root arti crate.
+# Tor Project release commit separately. Try canonical GitLab first, then the
+# repo.or.cz mirror of the same immutable Git commit. Fail closed on bad archives.
 $artiSourceArchive = Join-Path $downloadRoot "arti-$artiSourceCommit.zip"
 $artiUpstreamExtract = Join-Path $sourceRoot 'arti-upstream'
-if (-not (Test-Path -LiteralPath $artiSourceArchive -PathType Leaf)) {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $artiArchiveUri = "https://gitlab.torproject.org/tpo/core/arti/-/archive/$artiSourceCommit/arti-$artiSourceCommit.zip"
-    # Invoke-WebRequest on Windows PowerShell/.NET can terminate otherwise
-    # healthy TLS transfers on the persistent Windows runner. Prefer curl.exe,
-    # which has its own TLS stack and retry support; keep a bounded PS fallback.
-    $curl = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
-    if ($curl) {
-        & $curl.Source --fail --location --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 300 --output $artiSourceArchive $artiArchiveUri
-        if ($LASTEXITCODE -ne 0) {
-            if (Test-Path -LiteralPath $artiSourceArchive) { Remove-Item -LiteralPath $artiSourceArchive -Force }
-            throw "curl.exe could not download the pinned Arti source archive (exit $LASTEXITCODE)."
+$artiArchiveSources = @(
+    "https://gitlab.torproject.org/tpo/core/arti/-/archive/$artiSourceCommit/arti-$artiSourceCommit.zip",
+    "https://repo.or.cz/arti.git/snapshot/$artiSourceCommit.zip"
+)
+$artiArchiveAccepted = $false
+$artiArchiveDiagnostics = @()
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$curl = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
+if (-not $curl) {
+    throw 'curl.exe is required to retrieve and diagnose the pinned Arti source archive on Windows.'
+}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+foreach ($artiArchiveUri in $artiArchiveSources) {
+    if (Test-Path -LiteralPath $artiSourceArchive) {
+        Remove-Item -LiteralPath $artiSourceArchive -Force
+    }
+    Write-Host "Downloading pinned Arti source snapshot: $artiArchiveUri"
+    $curlOutput = @(& $curl.Source --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 300 --output $artiSourceArchive --write-out 'http_code=%{http_code}|bytes=%{size_download}|content_type=%{content_type}' $artiArchiveUri 2>&1)
+    $curlExit = $LASTEXITCODE
+    $httpCode = 'unknown'
+    $reportedBytes = 'unknown'
+    $contentType = 'unknown'
+    foreach ($outputLine in $curlOutput) {
+        $line = [string]$outputLine
+        if ($line -match 'http_code=([0-9]{3})[|]bytes=([0-9.]+)[|]content_type=(.*)$') {
+            $httpCode = $Matches[1]
+            $reportedBytes = $Matches[2]
+            $contentType = $Matches[3]
+        } elseif (-not [string]::IsNullOrWhiteSpace($line)) {
+            Write-Host $line
         }
-    } else {
-        $downloaded = $false
-        for ($attempt = 1; $attempt -le 4 -and -not $downloaded; $attempt++) {
+    }
+    $archiveSize = if (Test-Path -LiteralPath $artiSourceArchive -PathType Leaf) {
+        (Get-Item -LiteralPath $artiSourceArchive).Length
+    } else { 0 }
+    $magic = ''
+    $zipValid = $false
+    if ($curlExit -eq 0 -and $archiveSize -ge 100KB) {
+        $stream = [IO.File]::OpenRead($artiSourceArchive)
+        try {
+            $header = New-Object byte[] 4
+            $read = $stream.Read($header, 0, 4)
+            if ($read -eq 4) {
+                $magic = ([BitConverter]::ToString($header)).Replace('-', '')
+            }
+        } finally {
+            $stream.Dispose()
+        }
+        if ($magic -match '^(504B0304|504B0506|504B0708)$') {
             try {
-                Invoke-WebRequest -UseBasicParsing -Uri $artiArchiveUri -OutFile $artiSourceArchive -TimeoutSec 300
-                $downloaded = $true
+                $zip = [IO.Compression.ZipFile]::OpenRead($artiSourceArchive)
+                try {
+                    $zipValid = ($zip.Entries.Count -gt 0)
+                } finally {
+                    $zip.Dispose()
+                }
             } catch {
-                if (Test-Path -LiteralPath $artiSourceArchive) { Remove-Item -LiteralPath $artiSourceArchive -Force }
-                if ($attempt -eq 4) { throw }
-                Start-Sleep -Seconds (3 * $attempt)
+                $zipValid = $false
             }
         }
     }
+    $diagnostic = "url=$artiArchiveUri; curl_exit=$curlExit; http=$httpCode; curl_bytes=$reportedBytes; local_bytes=$archiveSize; content_type=$contentType; zip_magic=$magic; zip_valid=$zipValid"
+    $artiArchiveDiagnostics += $diagnostic
+    Write-Host "Arti archive transfer result: $diagnostic"
+    if ($zipValid) {
+        $artiArchiveAccepted = $true
+        break
+    }
+    if (Test-Path -LiteralPath $artiSourceArchive) {
+        Remove-Item -LiteralPath $artiSourceArchive -Force
+    }
+    if ($curlExit -ne 0) {
+        Write-Warning 'Arti archive source failed; trying the next pinned mirror.'
+    } else {
+        Write-Warning 'Arti archive response was not a valid ZIP; trying the next pinned mirror.'
+    }
 }
-if (-not (Test-Path -LiteralPath $artiSourceArchive -PathType Leaf) -or
-    (Get-Item -LiteralPath $artiSourceArchive).Length -lt 100KB) {
-    throw 'Pinned Arti upstream source archive is missing or unexpectedly small.'
+if (-not $artiArchiveAccepted) {
+    throw ("Unable to retrieve a valid pinned Arti source archive. " + ($artiArchiveDiagnostics -join ' | '))
 }
 if (Test-Path -LiteralPath $artiUpstreamExtract) {
     Remove-Item -LiteralPath $artiUpstreamExtract -Recurse -Force
