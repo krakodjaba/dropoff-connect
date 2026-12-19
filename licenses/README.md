@@ -15,7 +15,7 @@ The root `LICENSE` applies only to first-party DROP//OFF files. It does not reli
 
 ## Native inventory workflow
 
-Run **Actions → Native SBOM and License Inventory → Run workflow** on `main` to generate the official combined artifact for the release commit. This workflow runs both the native collector and the Gradle `releaseRuntimeClasspath` CycloneDX/license inventory, then uploads the complete `licenses/` tree. The trusted `android-ci.yml` main-branch build also generates the Gradle SBOM and inventory. Before merge, `release-pr-validation.yml` exercises both collectors on ephemeral GitHub-hosted Windows/Ubuntu runners with no secrets; its artifacts are validation evidence only and are not release approval.
+Run **Actions → Native SBOM and License Inventory → Run workflow** on `main` to generate the official combined artifact for the release commit. This workflow runs both the native collector and the Gradle `releaseRuntimeClasspath` CycloneDX/license inventory, then uploads the complete `licenses/` tree. The trusted `android-ci.yml` main-branch build also generates the Gradle SBOM and inventory. Before merge, `release-pr-validation.yml` runs on an ephemeral GitHub-hosted Ubuntu runner with no secrets: it validates release scripts, builds Debug, and verifies the Gradle runtime SBOM/license inventory. It deliberately does not run the native collector; PR artifacts are validation evidence only and are not release approval.
 
 1. Resolves Arti 2.9.0 for the exact Android target and feature set with a pinned CycloneDX Cargo generator.
 2. Resolves the Lyrebird 0.10.1 Android/arm64 application graph and captures the immutable official Tor Project source commit.

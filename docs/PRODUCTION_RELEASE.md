@@ -61,7 +61,7 @@ The release job uses `[self-hosted, Windows, X64]`. Confirm `TWS-Connect` is onl
 - Android SDK Build Tools including `apksigner`;
 - network access to GitHub and the configured Gradle/Maven repositories.
 
-The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. The `android-ci.yml` workflow intentionally does not execute pull-request code on this machine. PR code is validated by `release-pr-validation.yml` on ephemeral GitHub-hosted Windows/Ubuntu runners with read-only repository permissions and no secrets; it runs the native SBOM collector, Gradle SBOM/runtime license inventory, hash checks and notices-bundle preparation. The main-branch push build then validates the trusted merge. Do not add a PR trigger back to the persistent self-hosted workflow. Keep the Windows service account isolated from personal files and interactive sessions.
+The persistent runner is reserved for trusted pushes to `main` and manual dispatches explicitly run against `main`. The `android-ci.yml` workflow intentionally does not execute pull-request code on this machine. PR code is validated by `release-pr-validation.yml` on an ephemeral GitHub-hosted Ubuntu runner with read-only repository permissions and no secrets; it validates release scripts, builds the Debug variant, and generates/verifies the Gradle runtime SBOM and license inventory. It does not run the native SBOM collector. Full native inventory runs separately through the manually dispatched `native-sbom.yml` workflow on trusted `main`. The resulting evidence must be inspected, committed, and approved against exact digests before a release tag is created. Do not add a PR trigger back to the persistent self-hosted workflow. Keep the Windows service account isolated from personal files and interactive sessions.
 
 ## Production signing secrets
 
@@ -101,7 +101,7 @@ Do not run `setup-release-signing.ps1` if the production key already exists: tha
 1. Merge the reviewed release changes into `main`.
 2. Confirm all CI checks are green on the exact intended commit.
 3. For an early signed prerelease, device acceptance and packet-capture checks may remain deferred. Do not describe that prerelease as generally available or production-validated.
-4. Confirm the committed Gradle CycloneDX SBOM (`licenses/SBOM/gradle-runtime.cdx.json`) is scoped to `releaseRuntimeClasspath`, its artifact set and SHA-256 inventory match the resolved Gradle graph, the native transitive CycloneDX SBOM and Arti/Go/Gradle license inventories are complete, root license copies match inventory hashes, and the extracted upstream LICENSE/NOTICE resources plus digest-bound human approval are present. Generate the official combined evidence on `main` through `native-sbom.yml`; the tag workflow verifies the committed SBOM and does not regenerate it.
+4. Run `native-sbom.yml` manually on trusted `main`, inspect its combined artifact, and commit the generated native/Gradle SBOMs, Arti/Go/Gradle license inventories, review queue, and upstream license texts. Complete the human review and create `licenses/RELEASE_APPROVED.md` bound to the exact SBOM and inventory digests. The tag workflow verifies this committed evidence and does not regenerate SBOMs after approval.
 5. Update Gradle `versionName` (and `versionCode` as required), merge that change, and wait for CI.
 6. Create the tag on the exact current `main` commit. Example only:
 
