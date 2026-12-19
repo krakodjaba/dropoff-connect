@@ -2,7 +2,7 @@
 
 ## 0.4.0-p4.3.2-runtime-recovery — candidate
 
-Candidate notes for the p4.3.2 production packaging attempt. Automated CI #41 passed on the preceding main commit; this candidate still requires its own PR validation, post-merge CI, signed Release build, and published asset verification. Physical-device acceptance and gateway packet capture remain pending.
+This release includes runtime recovery and profile/subscription handling fixes, plus hardened production packaging and version-specific release notes. Automated build and signing checks are required; physical-device acceptance and gateway packet capture remain pending.
 
 - Fixed share-link import model: standalone local profile instead of clearing the subscription list.
 - Added node merging, duplicate outbound deduplication and tag-conflict resolution.
