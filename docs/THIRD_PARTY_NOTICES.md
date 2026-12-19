@@ -17,11 +17,11 @@
 | **libXray** | v26.11.9; upstream commit `5a0f7d8d1c28b34afb5727b04b26a10f6dbac7e3`; Android AAR; SHA-256 `4ddb0608ffee6e642ab9cda056c37df0b420a6b1e2be7292de33a1a3f3ca7a9a` | JNI/Go wrapper и Android API для Xray | MIT | Сохранять copyright и текст MIT. AAR зафиксирован по версии и SHA-256. |
 | **Xray-core** | v26.11.9; upstream commit `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`; подтягивается libXray | Прокси-движок, реализующий VLESS/Hysteria2 и маршрутизацию | MPL-2.0 | MPL относится к исходному коду Xray-core и его модификациям. При распространении исполняемой формы должны быть выполнены условия MPL, включая доступность соответствующего исходного кода под MPL и сохранение уведомлений. Не переобозначать Xray-core как Apache-2.0 или MIT. |
 | **Arti** | 2.9.0; собирается из crates.io через `cargo install --locked`; Android ARM64 PIE в `libarti.so` | Tor runtime, запускаемый как отдельный процесс | Apache-2.0 **OR** MIT | Upstream предлагает выбор одной из двух лицензий. Для реестра проекта фиксируем Apache-2.0 как выбранную ветвь лицензирования Arti; сохранить upstream copyright/license notices и лицензии crates. |
-| **Lyrebird** | 0.10.1; официальный GitLab tag; pinned commit `0332f937b7406783ce894a9e2d300333a82b4790`; Android ARM64 PIE в `liblyrebird.so` | Tor pluggable transports: obfs4, Snowflake, WebTunnel | BSD-2-Clause и BSD-3-Clause notices присутствуют в module tree | Сохранить оба copyright-блока: Tor Project (BSD-2-Clause) и Go Authors (BSD-3-Clause); inventory должен содержать main module и все resolved Go modules. |
+| **Lyrebird** | 0.10.1; официальный GitLab tag; pinned commit `0332f937b7406783ce894a9e2d300333a82b4790`; Android ARM64 PIE в `liblyrebird.so` | Tor pluggable transports: obfs4, Snowflake, WebTunnel | BSD-2-Clause и BSD-3-Clause notices присутствуют в module tree | Сохранить оба copyright-блока: Tor Project (BSD-2-Clause) и Go Authors (BSD-3-Clause); точный транзитивный состав Go modules этим документом не подтверждён. |
 
-**Arti feature-level license risk:** верхнеуровневая лицензия crate Arti не доказывает, что все включённые crates имеют ту же лицензию. В upstream ecosystem существуют optional crates `equix`/`hashx` с LGPL-3.0-only metadata. Release reviewer обязан проверить фактический `cargo metadata` graph, feature resolution и generated CycloneDX для Arti 2.9.0. Если LGPL-covered crates присутствуют в shipped graph, их лицензии, исходный код и соответствующий compliance path должны быть включены; отсутствие этих crates нельзя предполагать по одной верхнеуровневой лицензии. См. [Arti upstream repository](https://gitlab.torproject.org/tpo/core/arti), [equix package metadata](https://docs.rs/crate/equix/latest), [Arti crate feature docs](https://docs.rs/arti/2.9.0/arti/).
+**Arti feature-level license risk:** верхнеуровневая лицензия crate Arti не доказывает, что все включённые crates имеют ту же лицензию. В upstream ecosystem существуют optional crates `equix`/`hashx` с LGPL-3.0-only metadata. Фактический feature-resolved graph отдельно не проверен. Если LGPL-covered crates присутствуют в распространяемом бинарнике, могут возникать дополнительные обязательства; их наличие или отсутствие здесь не утверждается. См. [Arti upstream repository](https://gitlab.torproject.org/tpo/core/arti), [equix package metadata](https://docs.rs/crate/equix/latest), [Arti crate feature docs](https://docs.rs/arti/2.9.0/arti/).
 
-**Lyrebird module license evidence:** pkg.go.dev reports both BSD-2-Clause and BSD-3-Clause terms in the module tree. Its license page attributes the BSD-2-Clause block to The Tor Project and the BSD-3-Clause block to The Go Authors. Preserve both notices from the pinned source commit and review the exact source files. See [pkg.go.dev module metadata](https://pkg.go.dev/gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird).
+**Lyrebird module license evidence:** pkg.go.dev reports both BSD-2-Clause and BSD-3-Clause terms in the module tree. Its license page attributes the BSD-2-Clause block to The Tor Project and the BSD-3-Clause block to The Go Authors. Known upstream notices are summarized here; the exact transitive source tree has not been exhaustively reviewed. See [pkg.go.dev module metadata](https://pkg.go.dev/gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird).
 
 ### Важные детали Xray/libXray
 
@@ -29,7 +29,7 @@
 - Upstream libXray указывает MIT для самого wrapper и сообщает, что он оборачивает Xray-core. README upstream описывает pin Xray-core по версии.
 - Xray-core отдельно лицензирован по MPL-2.0. MIT-лицензия wrapper не отменяет MPL-обязательства кода Xray-core.
 - Для libXray v26.11.9 upstream build metadata указывает Xray-core v26.11.9. Проверенные upstream tag commits: libXray `5a0f7d8d1c28b34afb5727b04b26a10f6dbac7e3`, Xray-core `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`. При обновлении libXray эту пару необходимо перепроверять по release source/build metadata. Для соблюдения MPL нужно предоставлять исходную форму покрытого MPL-кода получателям бинарного приложения на условиях MPL.
-- libXray archive и AAR закреплены в Gradle SHA-256. Это контроль целостности артефакта, но не замена SBOM или license notices.
+- libXray archive и AAR закреплены в Gradle SHA-256. Это контроль целостности артефакта, а не аудит состава или лицензий.
 
 ## 2. Прямые Android-зависимости
 
@@ -57,11 +57,11 @@ AndroidX/Jetpack, Kotlin, coroutines и ZXing распространяются �
 | Инструмент | Версия / pin | Назначение | Лицензия / примечание |
 |---|---|---|---|
 | Gradle Wrapper | 9.9.4; distribution SHA-256 закреплён в `gradle-wrapper.properties` | Build system | Apache-2.0; build-time, не runtime-компонент APK |
-| CycloneDX Gradle plugin | 3.6.1 | Генерация resolved dependency SBOM | Apache-2.0; build-time only |
+| Optional native analysis tooling | pinned collector scripts | Manual research only; not used by default CI/release | Not a release prerequisite |
 | Android Gradle Plugin | 9.5.0 | Android build plugin | Apache-2.0; build-time |
 | Kotlin Gradle plugin | 2.4.10 | Компиляция Kotlin/Compose | Apache-2.0; build-time |
-| Go toolchain | 1.27.3; архив SHA-256 закреплён в native collector и проверяется до распаковки | SBOM Lyrebird и build | Go распространяется под BSD-style license; build-time; версия и архивный digest записываются в native manifest |
-| Rust toolchain / Cargo | Stable toolchain runner; точные `rustc` и `cargo` версии записываются в native manifest | SBOM Arti и build | Rust toolchain dual MIT/Apache-2.0; build-time; toolchain version recorded, но не pinned |
+| Go toolchain | 1.27.3; архив SHA-256 закреплён в optional native collector | Optional native analysis and build | Go распространяется под BSD-style license; build-time; версия и архивный digest записываются в native manifest |
+| Rust toolchain / Cargo | Stable toolchain runner; optional collector records tool versions | Optional native analysis and build | Rust toolchain dual MIT/Apache-2.0; build-time; toolchain version recorded, но не pinned |
 | Android NDK | 28.0.13004108 в release validation/build environment | Native cross-compilation | Состав NDK/LLVM и его notices учитываются в build environment; NDK не включается в APK |
 
 Build-time инструменты отделены от кода и библиотек, поставляемых конечному пользователю. Их лицензии не становятся лицензиями приложения только из-за использования при сборке, но их точные версии и provenance следует фиксировать для воспроизводимости.
