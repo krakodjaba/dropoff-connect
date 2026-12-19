@@ -1,68 +1,71 @@
-# Участие в разработке
+# Contributing to DROP//OFF Connect
 
-Спасибо за интерес к DROP//OFF Mobile. Проект развивается открыто; полезны исправления, тесты, документация, аудит безопасности и воспроизводимые отчёты об ошибках.
+Thanks for considering a contribution. Useful contributions include bug fixes, tests, documentation, security review and reproducible issue reports.
 
-## Перед началом
+## Before you start
 
-1. Проверьте существующие Issues и Pull Requests.
-2. Для новой функции или архитектурного изменения сначала создайте Issue с мотивацией и предлагаемым поведением.
-3. Для небольшого исправления можно сразу открыть PR, но укажите проблему и способ проверки.
+1. Check existing Issues and Pull Requests.
+2. Open an Issue before proposing a new feature or architectural change.
+3. Small, well-scoped fixes may be submitted directly as a PR; explain the problem and how you verified the change.
 
-## Локальная сборка
+## Local build
 
-Требования: Windows 10/11 x64, JDK 21, Android SDK Platform API 37.1 и Platform Tools.
+Requirements: Windows 10/11 x64, JDK 21, Android SDK Platform API 37.1 and Platform Tools.
 
-~~~powershell
+```powershell
 .\scripts\build-ui.ps1
-~~~
+```
 
-Минимальный набор проверок:
+Minimum checks:
 
-~~~powershell
+```powershell
 .\gradlew.bat :app:testDebugUnitTest --rerun-tasks --console=plain
 .\gradlew.bat :app:assembleDebug --console=plain
 .\gradlew.bat :app:verifyDebugApkNativeIntegrity --console=plain
-~~~
+```
 
-Не запускайте native rebuild без необходимости. Изменение Arti/Lyrebird требует подтверждения upstream provenance, воспроизводимой сборки и обновления integrity pins.
+Avoid native rebuilds unless required. Changes to Arti or Lyrebird require upstream provenance checks, reproducible builds and updated integrity pins.
 
-## Правила изменений
+## Change guidelines
 
-- Одна логическая задача — одна ветка и один PR.
-- Не коммитьте в main напрямую.
-- Добавляйте unit tests для новых policy/парсеров/состояний.
-- Не меняйте поведение маршрутизации, Tor bootstrap или lifecycle без тестов на fail-closed сценарии.
-- Сохраняйте совместимость формата локальных данных либо добавляйте миграцию.
-- Для импортов соблюдайте принцип: ошибка parse/fetch не изменяет существующий профиль.
-- Не добавляйте сетевые запросы, телеметрию или аналитику без явного описания в README и privacy документации.
-- Не добавляйте секреты, реальные subscription URL, UUID, bridge lines, keystore, пароли или пользовательские логи в Git.
+- One logical change per branch and PR.
+- Do not commit directly to `main`.
+- Add unit tests for new policies, parsers and state transitions.
+- Do not change routing, Tor bootstrap or lifecycle behavior without fail-closed tests.
+- Preserve local-data compatibility or provide a migration.
+- A failed import parse/fetch must not mutate the existing profile.
+- Do not add network requests, telemetry or analytics without documenting them in the README and privacy documentation.
+- Never commit secrets, real subscription URLs, UUIDs, bridge lines, keystores, passwords or user logs.
 
-## Pull Request
+## Pull requests
 
-PR должен содержать:
-- краткое описание проблемы и решения;
-- список изменённых компонентов;
-- тесты и результат их выполнения;
-- влияние на совместимость и локальные данные;
-- известные ограничения;
-- скриншоты для UI-изменений;
-- подтверждение, что логи и примеры очищены от секретов.
+A PR should include:
 
-PR может быть возвращён на доработку, если поведение нельзя воспроизвести или проверка безопасности не описана.
+- problem and solution summary;
+- affected components;
+- tests and results;
+- compatibility and local-data impact;
+- known limitations;
+- screenshots for UI changes;
+- confirmation that logs and examples are sanitized.
 
-## Стиль кода
+PRs may be returned for revision when behavior is not reproducible or verification is not documented.
 
-- Kotlin: небольшие функции, явное управление ошибками и состояниями.
-- Не подавляйте ошибки остановки Xray/Arti/TUN.
-- Не объявляйте DISCONNECTED, пока cleanup не подтверждён.
-- Не используйте фиксированные IP/порты тестового устройства.
-- Не логируйте bearer URL, credentials и полный Xray config.
-- Документацию и пользовательские сообщения пишите по-русски; названия API и протоколов оставляйте в оригинале.
+## Code and documentation style
 
-## Обсуждение и лицензия
+- Kotlin: small functions and explicit error/state handling.
+- Do not suppress Xray/Arti/TUN shutdown errors.
+- Do not report `DISCONNECTED` until cleanup is confirmed.
+- Do not hard-code test-device IP addresses or ports.
+- Do not log bearer URLs, credentials or full Xray configurations.
+- User-facing documentation and messages should be in Russian; keep API and protocol names in their original form.
 
-Собственные исходные файлы DROP//OFF Mobile, права на которые принадлежат правообладателям проекта, распространяются по Apache License 2.0. Сторонние библиотеки, native runtime и вложенные проекты сохраняют собственные лицензии; см. [реестр THIRD_PARTY_NOTICES](docs/THIRD_PARTY_NOTICES.md) и корневой [LICENSE](LICENSE).
+## Licensing
 
-Перед отправкой PR убедитесь, что имеете право передать предлагаемые изменения на условиях Apache-2.0. Не добавляйте код, бинарники, документацию или изображения с неясным происхождением и несовместимыми условиями распространения.
+First-party source files in this repository, where project rights holders own the relevant rights, are licensed under Apache-2.0. Third-party libraries, native runtimes and bundled projects retain their own licenses; see [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) and the root [LICENSE](LICENSE).
 
-PR из внешнего fork не запускает код на self-hosted TWS runner автоматически. Это намеренное ограничение безопасности: после первичного review сопровождающий переносит проверяемые изменения в доверенную внутреннюю ветку или использует изолированный runner. Не обходите это ограничение через pull_request_target.
+By submitting a contribution, you confirm that you have the right to submit it under the applicable project license. Do not contribute code, binaries, documentation or images with unclear provenance or incompatible terms.
+
+## CI security
+
+Pull requests from external forks do not execute arbitrary code on the persistent self-hosted TWS runner. This is intentional. After initial review, maintainers may move reviewed changes to a trusted internal branch or use an isolated runner. Do not bypass this control with `pull_request_target`.
