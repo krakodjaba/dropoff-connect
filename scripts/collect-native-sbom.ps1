@@ -200,11 +200,14 @@ arti = { version = "$artiVersion", default-features = false, features = ["tokio"
 if (-not $artiSource) { throw "Arti $artiVersion source was not found in the Cargo registry cache." }
 
 # The crates.io package omits the upstream root LICENSE files. Retrieve the exact
-# Tor Project release commit separately. Try canonical GitLab first, then the
-# repo.or.cz mirror of the same immutable Git commit. Fail closed on bad archives.
+# Tor Project release commit separately. Prefer GitLab's repository API archive
+# endpoint (which avoids the HTML application route), then try the canonical web
+# archive and the repo.or.cz mirror. Every response is validated as a ZIP and the
+# extracted tree is checked against the pinned Arti version before use.
 $artiSourceArchive = Join-Path $downloadRoot "arti-$artiSourceCommit.zip"
 $artiUpstreamExtract = Join-Path $sourceRoot 'arti-upstream'
 $artiArchiveSources = @(
+    "https://gitlab.torproject.org/api/v4/projects/tpo%2Fcore%2Farti/repository/archive.zip?sha=$artiSourceCommit",
     "https://gitlab.torproject.org/tpo/core/arti/-/archive/$artiSourceCommit/arti-$artiSourceCommit.zip",
     "https://repo.or.cz/arti.git/snapshot/$artiSourceCommit.zip"
 )
