@@ -123,21 +123,21 @@
 Из корня репозитория:
 
 ```powershell
-.\\scripts\\build-ui.ps1
+.\scripts\build-ui.ps1
 ```
 
 Отдельные задачи Gradle:
 
 ```powershell
-.\\gradlew.bat :app:testDebugUnitTest --rerun-tasks --console=plain
-.\\gradlew.bat :app:assembleDebug --console=plain
-.\\gradlew.bat :app:verifyDebugApkNativeIntegrity --console=plain
+.\gradlew.bat :app:testDebugUnitTest --rerun-tasks --console=plain
+.\gradlew.bat :app:assembleDebug --console=plain
+.\gradlew.bat :app:verifyDebugApkNativeIntegrity --console=plain
 ```
 
 Готовый Debug APK:
 
 ```text
-app\\build\\outputs\\apk\\debug\\app-debug.apk
+app\build\outputs\apk\debug\app-debug.apk
 ```
 
 Debug-сборка предназначена для разработки и тестирования. Она не является production-релизом и не подписывается production-ключом.
