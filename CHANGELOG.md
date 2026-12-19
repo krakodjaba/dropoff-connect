@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.4.0-p4.3.2-runtime-recovery — candidate
+## 0.4.0-p4.3.2-runtime-recovery — published pre-release
 
-This release includes runtime recovery and profile/subscription handling fixes, plus hardened production packaging and version-specific release notes. Automated build and signing checks are required; physical-device acceptance and gateway packet capture remain pending.
+This pre-release includes runtime recovery and profile/subscription handling fixes, plus hardened production packaging and version-specific release notes. Automated build and production-signing checks passed. Physical-device acceptance and gateway packet capture remain pending; this is not a stable release.
 
 - Fixed share-link import model: standalone local profile instead of clearing the subscription list.
 - Added node merging, duplicate outbound deduplication and tag-conflict resolution.
