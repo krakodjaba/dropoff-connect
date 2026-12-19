@@ -46,24 +46,15 @@ jobs:
           if (-not (Test-Path -LiteralPath $androidSdk -PathType Container)) {
             throw "Android SDK is not present for the runner service account: $androidSdk"
           }
-          $adb = Join-Path $androidSdk 'platform-tools\adb.exe'
-          if (-not (Test-Path -LiteralPath $adb -PathType Leaf)) {
-            throw "Android SDK platform-tools are unavailable: $adb"
-          }
           if (-not (Test-Path -LiteralPath (Join-Path $androidSdk 'platforms\android-37.1') -PathType Container)) {
             throw 'Android SDK platform android-37.1 is missing.'
           }
           if (@(Get-ChildItem -LiteralPath (Join-Path $androidSdk 'build-tools') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '37.*' }).Count -lt 1) {
             throw 'Android SDK build-tools 37.x is missing.'
           }
-          $env:ANDROID_HOME = $androidSdk
-          $env:ANDROID_SDK_ROOT = $androidSdk
-          $env:PATH = (Join-Path $androidSdk 'platform-tools') + ';' + $env:PATH
           "ANDROID_HOME=$androidSdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "ANDROID_SDK_ROOT=$androidSdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "PATH=$env:PATH" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host $javaVersion
-          & $adb version
           cargo --version
           rustc --version
           git --version
