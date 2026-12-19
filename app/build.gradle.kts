@@ -1,12 +1,12 @@
 import org.cyclonedx.Version
-import ByteArrayInputStream
-import ByteArrayOutputStream
-import File
-import InputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
 import java.net.URI
 import java.security.MessageDigest
 import java.util.zip.ZipFile
-import ZipInputStream
+import java.util.zip.ZipInputStream
 
 plugins {
     id("com.android.application")
