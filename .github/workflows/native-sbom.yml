@@ -31,7 +31,8 @@ jobs:
               throw "Required command '$name' is not installed for the runner service account."
             }
           }
-          $javaVersion = (& $env:ComSpec /d /c "`"$(Get-Command java.exe -ErrorAction Stop).Source`" -version 2>&1" | Out-String)
+          $javaExe = (Get-Command java.exe -ErrorAction Stop).Source
+          $javaVersion = (& $env:ComSpec /d /c "`"$javaExe`" -version 2>&1" | Out-String)
           if ($LASTEXITCODE -ne 0 -or $javaVersion -notmatch 'version "21\.') {
             throw "JDK 21 is required for Gradle SBOM generation. Detected: $javaVersion"
           }
