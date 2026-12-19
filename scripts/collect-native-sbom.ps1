@@ -59,7 +59,7 @@ function Invoke-CycloneDxChecked([string[]]$Arguments, [string]$Failure) {
             throw "cyclonedx-gomod Go subprocess resolved to '$resolvedGoPath'; expected pinned toolchain '$expectedGoPath'."
         }
         $resolvedGoVersion = (& $resolvedGoPath version 2>&1 | Out-String).Trim()
-        if ($LASTEXITCODE -ne 0 -or $resolvedGoVersion -notmatch "go$([regex]::Escape($goVersion))\\b") {
+        if ($LASTEXITCODE -ne 0 -or $resolvedGoVersion -notmatch "go$([regex]::Escape($goVersion))\b") {
             throw "cyclonedx-gomod Go subprocess version mismatch: $resolvedGoVersion"
         }
         Write-Host "cyclonedx-gomod subprocess Go: $resolvedGoVersion ($resolvedGoPath)"
