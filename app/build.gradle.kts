@@ -332,8 +332,22 @@ val collectReleaseRuntimeLicenseTexts = tasks.register("collectReleaseRuntimeLic
         val inventoryRoot = rootProject.file("licenses/SBOM/upstream-licenses/gradle-dependencies")
         inventoryRoot.deleteRecursively()
         inventoryRoot.mkdirs()
-        val runtimeArtifacts = configurations.getByName("releaseRuntimeClasspath")
+        val resolvedRuntimeArtifacts = configurations.getByName("releaseRuntimeClasspath")
             .resolvedConfiguration.resolvedArtifacts
+        val runtimeArtifactGroups = resolvedRuntimeArtifacts.groupBy { artifact ->
+            val id = artifact.moduleVersion.id
+            listOf(id.group, artifact.name, id.version, artifact.classifier ?: "default", artifact.file.name).joinToString("|")
+        }
+        runtimeArtifactGroups.forEach { (identity, duplicates) ->
+            val hashes = duplicates.map { fileSha256(it.file) }.distinct()
+            check(hashes.size == 1) {
+                "Release runtime graph contains conflicting files for artifact identity $identity."
+            }
+        }
+        // Gradle may expose the same resolved artifact more than once through
+        // variant edges. Inventory each unique coordinate/file identity once,
+        // but fail closed if duplicate identities point to different bytes.
+        val runtimeArtifacts = runtimeArtifactGroups.values.map { it.first() }
             .sortedBy { artifact ->
                 val id = artifact.moduleVersion.id
                 "${id.group}:${artifact.name}:${id.version}:${artifact.classifier ?: "default"}:${artifact.file.name}"
@@ -561,14 +575,22 @@ val verifyReleaseRuntimeArtifactInventory = tasks.register("verifyReleaseRuntime
         }
         val actualArtifacts = configurations.getByName("releaseRuntimeClasspath")
             .resolvedConfiguration.resolvedArtifacts
-        val actualArtifactHashes = actualArtifacts.associate { artifact ->
+        val actualArtifactGroups = actualArtifacts.groupBy { artifact ->
             val moduleId = artifact.moduleVersion.id
             val group = moduleId.group.ifBlank { "local" }
             val classifier = artifact.classifier ?: "default"
-            val key = listOf(group, artifact.name, moduleId.version, classifier, artifact.file.name).joinToString("|")
-            key to fileSha256(artifact.file)
+            listOf(group, artifact.name, moduleId.version, classifier, artifact.file.name).joinToString("|")
         }
-        check(actualArtifactHashes.size == actualArtifacts.size && actualArtifactHashes.keys == expectedArtifacts.keys) {
+        actualArtifactGroups.forEach { (identity, duplicates) ->
+            val hashes = duplicates.map { fileSha256(it.file) }.distinct()
+            check(hashes.size == 1) {
+                "Release runtime graph contains conflicting files for artifact identity $identity."
+            }
+        }
+        val actualArtifactHashes = actualArtifactGroups.mapValues { (_, duplicates) ->
+            fileSha256(duplicates.first().file)
+        }
+        check(actualArtifactHashes.keys == expectedArtifacts.keys) {
             "Release runtime dependency graph changed after SBOM/license inventory generation."
         }
         expectedArtifacts.forEach { (key, expectedHash) ->
