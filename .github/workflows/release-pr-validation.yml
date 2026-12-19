@@ -78,7 +78,7 @@ jobs:
       - name: Build Android and generate Gradle runtime evidence
         shell: bash
         run: |
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory
+          bash ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory
 
       - name: Verify generated Gradle SBOM and license inventory
         shell: pwsh
