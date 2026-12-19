@@ -8,18 +8,18 @@ Last updated: 19 December 2026.
 |---|---|
 | Repository | krakodjaba/dropoff-connect |
 | Default branch | main |
-| Version candidate | 0.4.0-p4.3.0-runtime-recovery |
-| versionCode | 20 |
+| Version candidate | 0.4.0-p4.3.2-runtime-recovery |
+| versionCode | 22 |
 | applicationId | digital.dropoff.mobile |
 | minSdk / targetSdk | API 28 / API 36 |
 | compileSdk | API 37.1 |
 | ABI | arm64-v8a |
-| Latest main CI | [Run #38 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50529354527) |
-| Latest verified Debug artifact | dropoff-mobile-debug-38 |
-| Artifact size | 41,765,812 bytes |
-| Artifact SHA-256 | 74dc0b33514b5b12baa41e52b4534b545d90eb7d415037a41e565947968bbcaf |
+| Latest main CI | [Run #41 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50535295851) |
+| Latest verified Debug artifact | dropoff-mobile-debug-41 |
+| Artifact size | 41,765,811 bytes |
+| Artifact SHA-256 | 7050e207fa20df2177410b6348f06f9d0cb066a01e5d6c50e5c39d3021682427 |
 | Production tag ruleset | Active for refs/tags/v* |
-| Production-signed release | Not yet executed/published |
+| Production-signed release | First signed APK built; asset staging failed before publication |
 | Physical-device acceptance | Pending |
 | Gateway packet capture | Not performed |
 
@@ -27,7 +27,7 @@ Last updated: 19 December 2026.
 
 Workflow: `.github/workflows/android-ci.yml`.
 
-[Run #38](https://github.com/krakodjaba/dropoff-connect/actions/runs/50529354527) was manually started against `main` and reported successful. Verified pipeline stages:
+[Run #41](https://github.com/krakodjaba/dropoff-connect/actions/runs/50535295851) was manually started against `main` and reported successful. Verified pipeline stages:
 
 - [x] Windows self-hosted runner setup.
 - [x] Checkout.
@@ -55,4 +55,4 @@ The workflow is triggered by pushing a `v*` tag. It checks exact tag-to-Gradle-v
 
 The tag ruleset is configured for `refs/tags/v*` and protects release tags against deletion or update. GitHub API access used for this status review cannot read secret values or independently validate the actual keystore/password pair. The first signed release remains the operational proof that environment, runner and signing material work together.
 
-Do not create the current candidate tag before physical-device acceptance and completion of [PUBLICATION_CHECKLIST.md](PUBLICATION_CHECKLIST.md).
+Candidate tag `v0.4.0-p4.3.1-runtime-recovery` exists but its production workflow failed during checksum manifest generation; no release was published. The next candidate is `0.4.0-p4.3.2-runtime-recovery` and must pass PR validation, post-merge CI, signed build, certificate pinning, asset upload, and release publication. Physical-device acceptance and gateway packet capture remain pending.
