@@ -52,14 +52,14 @@ Workflow: `.github/workflows/android-ci.yml`.
 
 ## Подготовлено в release/public-readiness
 
-- `ARCHITECTURE.md` расширен: runtime, trust boundaries, release flow, signing и license boundaries.
-- Gradle CycloneDX plugin 3.6.1 добавлен для resolved app dependency SBOM.
-- Добавлен прямой native-component inventory; он не является полным SBOM.
-- Добавлен экран «Открытые лицензии»; Gradle вкладывает известные license assets в APK, Release integrity task проверяет их наличие.
-- Добавлен fail-closed license gate и шаблон human approval. Gate пока должен завершаться ошибкой из-за отсутствующих transitive inventories и license texts.
-- Добавлен signing bootstrap для локального создания PKCS12 keystore и загрузки GitHub Actions secrets.
-- Добавлен tag-triggered Release workflow. Он требует environment `production`, совпадения tag с текущим `main`, signing fingerprint и успешного license gate.
-- В рамках этой работы keystore не генерировался; состояние существующих GitHub secrets и environment protection через доступную интеграцию не проверяется; tag не создан.
+- `ARCHITECTURE.md` описывает runtime, trust boundaries, release flow, signing и license boundaries.
+- В APK сохранён экран «Открытые лицензии»; Gradle копирует доступные checked-in LICENSE/NOTICE assets.
+- Gradle CycloneDX plugin и автоматическая генерация SBOM удалены из стандартного build path.
+- Автоматическая транзитивная license inventory и fail-closed license approval gate удалены из CI и production release workflow.
+- Необязательный native dependency-analysis workflow оставлен для ручного исследования; он не является release prerequisite.
+- Tag-triggered Release workflow проверяет protected tag, точное совпадение с текущим `main`, signing fingerprint, сборку, native binary integrity и APK signature.
+- Release включает checked-in LICENSE/NOTICE, notices archive и pinned Xray-core source archive. Полный dependency license audit и полный SBOM не заявляются.
+- В рамках этой работы keystore не генерировался; состояние production secrets и environment protection отдельно не проверялось; tag не создан.
 
 ## Что остаётся незавершённым
 
@@ -77,16 +77,14 @@ Workflow: `.github/workflows/android-ci.yml`.
 - [ ] Проверка redaction диагностических логов.
 
 ### Публичная поставка
-- [ ] Полный SPDX/CycloneDX SBOM и транзитивный inventory Rust/Go/AAR; Gradle SBOM task уже добавлен.
-- [ ] Полные LICENSE/NOTICE для всех распространяемых компонентов.
-- [ ] Доставка исходного кода Xray-core соответствующего pinned commit по MPL-2.0.
-- [x] Добавлен доступный пользователю экран «Открытые лицензии» и проверка наличия базовых license assets в Release APK.
-- [ ] Проверить исключения `META-INF/LICENSE*` / `META-INF/NOTICE*` и дополнить asset bundle всеми применимыми upstream notices.
+- [ ] Проверить и поддерживать применимые LICENSE/NOTICE для фактически распространяемых компонентов; полный аудит не заявлен.
+- [ ] Проверить актуальность pinned Xray-core source delivery по MPL-2.0.
+- [x] Сохранены root LICENSE, third-party notices, известные upstream license texts и source pins.
+- [x] Удалены SBOM generation, транзитивные license inventory и human-approval gates из стандартного CI/release path.
 - [ ] Privacy notice, основанный на проверке фактических сетевых запросов и локального хранения.
 - [ ] Создать production keystore локально, загрузить Actions secrets, настроить protected `production` environment и проверить offline backup.
 - [ ] Выполнить Release build с production signing и проверить signer fingerprint.
 - [ ] Проверка подписи через `apksigner`, SHA-256, source commit и provenance.
-- [x] Добавлен fail-closed license gate в tag workflow; он намеренно блокирует выпуск до появления полных inventories/notices и human approval.
 - [ ] Changelog, release notes, source archive и checksum bundle.
 
 ## Public repository и public release
@@ -94,6 +92,6 @@ Workflow: `.github/workflows/android-ci.yml`.
 Это две разные контрольные точки:
 
 - **Public repository** — исходники можно безопасно открыть для чтения и контрибьюций после аудита Git history, веток, конфигураций и секретов.
-- **Public release** — подписанный APK можно распространять после device acceptance, packet capture, SBOM, notices и production signing.
+- **Public release** — подписанный APK можно распространять после device acceptance, packet capture, privacy review, notices и production signing.
 
 Ни один из этих статусов пока не следует считать автоматически достигнутым.
