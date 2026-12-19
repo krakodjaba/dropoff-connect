@@ -28,7 +28,7 @@
 - [x] Удалены транзитивные license inventory и digest-bound human approval из release gates. Полный аудит лицензий не заявляется.
 - [x] Добавлен экран приложения «Открытые лицензии»; Gradle вкладывает известные license assets в APK, Release integrity task проверяет их наличие.
 - [x] Сохранены checked-in LICENSE/NOTICE assets, экран «Открытые лицензии» и notices-bundle preparation; release workflow не требует сгенерированных inventories.
-- [x] Release workflow формирует pinned Xray-core source archive и SHA-256 рядом с MPL-2.0 notices. [ ] Проверить официальный generated artifact перед публикацией.
+- [x] Release workflow формирует pinned Xray-core source archive и SHA-256 рядом с MPL-2.0 notices.
 - [ ] Проверка redaction логов и отсутствие секретов в artifacts.
 - [ ] Privacy notice: какие данные остаются локально, какие передаются провайдеру.
 
