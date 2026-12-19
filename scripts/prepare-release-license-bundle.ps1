@@ -48,23 +48,14 @@ Copy-Item -LiteralPath $archive -Destination $destination -Force
 $sourceHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath "$destination.sha256" -Encoding ascii -NoNewline -Value "$sourceHash  $(Split-Path -Leaf $destination)"
 
-# Ship the checked-in license texts and notices; generated SBOM/inventory data is
-# deliberately excluded and is not a release prerequisite or an audit claim.
+# Ship the checked-in license texts and notices. This packaging step does not
+# generate or validate a dependency inventory or claim a complete license audit.
 $bundleRoot = Join-Path $tempRoot 'notices'
 New-Item -ItemType Directory -Force -Path $bundleRoot | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $bundleRoot 'DROP-OFF-LICENSE-Apache-2.0.txt')
 Copy-Item -LiteralPath (Join-Path $licensesRoot 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $bundleRoot 'THIRD_PARTY_NOTICES.md')
 $bundleLicenses = Join-Path $bundleRoot 'licenses'
 Copy-Item -LiteralPath $licensesRoot -Destination $bundleLicenses -Recurse
-$sbomDirectory = Join-Path $bundleLicenses 'SBOM'
-if (Test-Path -LiteralPath $sbomDirectory) {
-    Remove-Item -LiteralPath $sbomDirectory -Recurse -Force
-}
-$approvalTemplate = Join-Path $bundleLicenses 'RELEASE_APPROVAL_TEMPLATE.md'
-if (Test-Path -LiteralPath $approvalTemplate) {
-    Remove-Item -LiteralPath $approvalTemplate -Force
-}
-
 $noticesZip = Join-Path $OutputDirectory 'dropoff-open-source-notices.zip'
 if (Test-Path $noticesZip) { Remove-Item -LiteralPath $noticesZip -Force }
 Compress-Archive -Path (Join-Path $bundleRoot '*') -DestinationPath $noticesZip -CompressionLevel Optimal
