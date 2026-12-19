@@ -59,7 +59,7 @@ jobs:
           if (-not $env:ANDROID_HOME) { $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
           $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
           $androidJar = Join-Path $env:ANDROID_HOME 'platforms\android-37.1\android.jar'
-          if (-not (Test-Path $androidJar)) { throw "Android SDK Platform API 37.1 not found: $androidJar" }
+          if (-not (Test-Path $androidJar)) { throw 'Required Android SDK Platform API 37.1 is unavailable.' }
           "JAVA_HOME=$env:JAVA_HOME" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "ANDROID_HOME=$env:ANDROID_HOME" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "ANDROID_SDK_ROOT=$env:ANDROID_SDK_ROOT" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -132,10 +132,6 @@ jobs:
           Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-connect-release.apk"
           Copy-Item '.\licenses\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
           Copy-Item '.\LICENSE' (Join-Path $out 'DROP-OFF-LICENSE-Apache-2.0.txt')
-          $source = Join-Path $out 'dropoff-connect-source.zip'
-          & git archive --format=zip "--output=$source" HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to create source archive for tagged commit.' }
-
           @(
             "Repository: $env:GITHUB_REPOSITORY"
             "Tag: $env:GITHUB_REF_NAME"
@@ -195,11 +191,11 @@ jobs:
           - Production APK: signed and verified with the pinned release certificate.
           - APK SHA-256: see `dropoff-connect-release.apk.sha256` and `SHA256SUMS.txt`.
           - Build manifest: `BUILD-MANIFEST.txt`.
-          - Source snapshot and license materials are attached.
+          - Open-source license and notice materials are attached.
 
           ## Scope and limitations
 
-          This release does not claim a complete dependency SBOM, independent security audit, or physical-device acceptance. See repository `SECURITY.md` and `docs/BUILD_STATUS.md` for current verification boundaries.
+          This release does not claim a complete dependency SBOM, independent security audit, or physical-device acceptance. See repository `SECURITY.md` for security reporting and verification scope.
           "@
           $payload = @{
             tag_name = $tag
