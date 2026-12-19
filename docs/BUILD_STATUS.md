@@ -1,62 +1,58 @@
-# Статус сборки и проверок
+# Build and verification status
 
-Обновлено: 19 декабря 2026 года.
+Last updated: 19 December 2026.
 
-## Текущая база
+## Current source baseline
 
-| Параметр | Значение |
+| Parameter | Value |
 |---|---|
-| Репозиторий | krakodjaba/dropoff-connect |
-| Основная ветка | main |
-| Версия-кандидат | 0.4.0-p4.3.0-runtime-recovery |
+| Repository | krakodjaba/dropoff-connect |
+| Default branch | main |
+| Version candidate | 0.4.0-p4.3.0-runtime-recovery |
 | versionCode | 20 |
 | applicationId | digital.dropoff.mobile |
 | minSdk / targetSdk | API 28 / API 36 |
 | compileSdk | API 37.1 |
 | ABI | arm64-v8a |
-| Main CI | [run #50527304454 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454) |
-| Commit CI | e27c8abe32b3d3af756f85fbcaae92e1b1dd76b0 |
-| PR validation | [run #50526266367 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50526266367) |
-| Production tag ruleset | Активен для refs/tags/v* |
-| Production-signed release | Ещё не выполнялся / не опубликован |
-| Device acceptance | Ожидает выполнения |
-| Gateway packet capture | Не выполнен |
+| Latest main CI | [Run #38 — SUCCESS](https://github.com/krakodjaba/dropoff-connect/actions/runs/50529354527) |
+| Latest verified Debug artifact | dropoff-mobile-debug-38 |
+| Artifact size | 41,765,812 bytes |
+| Artifact SHA-256 | 74dc0b33514b5b12baa41e52b4534b545d90eb7d415037a41e565947968bbcaf |
+| Production tag ruleset | Active for refs/tags/v* |
+| Production-signed release | Not yet executed/published |
+| Physical-device acceptance | Pending |
+| Gateway packet capture | Not performed |
 
-## Последний main CI
+## Latest main CI
 
-Workflow: .github/workflows/android-ci.yml.
+Workflow: `.github/workflows/android-ci.yml`.
 
-Run [#50527304454](https://github.com/krakodjaba/dropoff-connect/actions/runs/50527304454) завершился успешно на self-hosted Windows x64 runner TWS-Connect для указанного main commit.
+[Run #38](https://github.com/krakodjaba/dropoff-connect/actions/runs/50529354527) was manually started against `main` and reported successful. Verified pipeline stages:
 
-Успешные шаги:
-
-- [x] Checkout исходников.
-- [x] Проверка JDK 21 и Android SDK Platform API 37.1.
-- [x] Проверка синтаксиса выбранных PowerShell build/release scripts.
+- [x] Windows self-hosted runner setup.
+- [x] Checkout.
+- [x] Android toolchain checks.
+- [x] PowerShell syntax checks.
 - [x] Unit tests.
-- [x] Сборка Debug APK.
-- [x] Проверка native runtime integrity в исходниках и упакованном APK.
-- [x] Сохранение локальных build outputs и metadata на runner.
-- [x] Загрузка Debug APK и build metadata как Actions artifact.
+- [x] Debug APK build.
+- [x] Native payload integrity checks.
+- [x] Local build output retention.
+- [x] Actions artifact upload.
 
-Uploaded artifact хранится семь дней; на runner остаются пять последних локальных сборок. Это Debug artifact, не production release.
+Artifact: `dropoff-mobile-debug-38`. Download it from the [run page](https://github.com/krakodjaba/dropoff-connect/actions/runs/50529354527). The artifact is temporary and follows the workflow's seven-day retention policy. Its SHA-256 is recorded above. This is a Debug artifact, not a production release.
 
-## PR validation
+## What CI does not verify
 
-Workflow: .github/workflows/release-pr-validation.yml.
+CI does not install the APK on a physical device, verify Tor bootstrap or every bridge/pluggable transport, test real Wi-Fi/cellular handover, capture packets at an external gateway, prove DNS/IPv4/IPv6 leak resistance, validate Guard/Panic Wipe against root/forensics, or perform a complete SBOM/transitive license audit.
 
-Run [#50526266367](https://github.com/krakodjaba/dropoff-connect/actions/runs/50526266367) завершился успешно на GitHub-hosted Ubuntu для PR #30. Он проверил синтаксис release-related PowerShell scripts и собрал Debug APK. Это не запускает недоверенный PR-код на постоянном self-hosted Windows runner и не раскрывает production signing secrets.
+A green CI run is evidence that the automated build pipeline passed. It is not device acceptance, a penetration test or a certification that network traffic cannot leak.
 
 ## Production release pipeline
 
-Workflow: .github/workflows/android-release.yml.
+Workflow: `.github/workflows/android-release.yml`.
 
-Workflow настроен на push тегов v*. Он требует активную защиту тега, точное совпадение tag и Gradle versionName, совпадение commit тега с текущим HEAD main, GitHub Actions environment production и signing secrets, успешную Release build, native integrity, APK signature и совпадение signer certificate SHA-256 pin.
+The workflow is triggered by pushing a `v*` tag. It checks exact tag-to-Gradle-version matching, that the tag points to the current `main` HEAD, active tag protection, the `production` GitHub Actions environment and signing secrets, Release build, native integrity, APK signature and pinned signer certificate SHA-256.
 
-Tag ruleset подтверждён как активный; он защищает refs/tags/v* от удаления, обновления и non-fast-forward изменений. GitHub connector не может читать значения secrets и полностью инспектировать environment-scoped configuration. Поэтому наличие и пригодность каждого signing secret, как и первый подписанный релиз, здесь не считаются независимо подтверждёнными.
+The tag ruleset is configured for `refs/tags/v*` and protects release tags against deletion or update. GitHub API access used for this status review cannot read secret values or independently validate the actual keystore/password pair. The first signed release remains the operational proof that environment, runner and signing material work together.
 
-## Что CI не проверяет
-
-CI не устанавливает APK на физическое устройство, не проверяет Tor bootstrap и каждый bridge/pluggable transport, не тестирует реальный Wi-Fi/cellular handover, не выполняет packet capture на внешнем шлюзе, не доказывает leak resistance DNS/IPv4/IPv6, не подтверждает устойчивость Guard/Panic Wipe к root/forensics и не выполняет полный SBOM/transitive license audit.
-
-Зелёный CI — необходимое доказательство автоматической сборки, но не device acceptance и не сертификат отсутствия сетевых утечек.
+Do not create the current candidate tag before physical-device acceptance and completion of [PUBLICATION_CHECKLIST.md](PUBLICATION_CHECKLIST.md).
