@@ -207,7 +207,29 @@ $artiUpstreamExtract = Join-Path $sourceRoot 'arti-upstream'
 if (-not (Test-Path -LiteralPath $artiSourceArchive -PathType Leaf)) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $artiArchiveUri = "https://gitlab.torproject.org/tpo/core/arti/-/archive/$artiSourceCommit/arti-$artiSourceCommit.zip"
-    Invoke-WebRequest -UseBasicParsing -Uri $artiArchiveUri -OutFile $artiSourceArchive
+    # Invoke-WebRequest on Windows PowerShell/.NET can terminate otherwise
+    # healthy TLS transfers on the persistent Windows runner. Prefer curl.exe,
+    # which has its own TLS stack and retry support; keep a bounded PS fallback.
+    $curl = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
+    if ($curl) {
+        & $curl.Source --fail --location --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 300 --output $artiSourceArchive $artiArchiveUri
+        if ($LASTEXITCODE -ne 0) {
+            if (Test-Path -LiteralPath $artiSourceArchive) { Remove-Item -LiteralPath $artiSourceArchive -Force }
+            throw "curl.exe could not download the pinned Arti source archive (exit $LASTEXITCODE)."
+        }
+    } else {
+        $downloaded = $false
+        for ($attempt = 1; $attempt -le 4 -and -not $downloaded; $attempt++) {
+            try {
+                Invoke-WebRequest -UseBasicParsing -Uri $artiArchiveUri -OutFile $artiSourceArchive -TimeoutSec 300
+                $downloaded = $true
+            } catch {
+                if (Test-Path -LiteralPath $artiSourceArchive) { Remove-Item -LiteralPath $artiSourceArchive -Force }
+                if ($attempt -eq 4) { throw }
+                Start-Sleep -Seconds (3 * $attempt)
+            }
+        }
+    }
 }
 if (-not (Test-Path -LiteralPath $artiSourceArchive -PathType Leaf) -or
     (Get-Item -LiteralPath $artiSourceArchive).Length -lt 100KB) {
