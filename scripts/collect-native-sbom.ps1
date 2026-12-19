@@ -261,7 +261,10 @@ $artiMetadataArgs = @(
 )
 & cargo @artiMetadataArgs | Set-Content -LiteralPath $artiMetadataRawPath -Encoding UTF8
 if ($LASTEXITCODE -ne 0) { throw 'Cargo metadata failed for the pinned Arti target/features.' }
-$artiMetadata = Get-Content -LiteralPath $artiMetadataRawPath -Raw | ConvertFrom-Json
+# Cargo feature maps can contain case-distinct keys (for example Default/default).
+# -AsHashtable preserves those keys instead of failing PowerShell's case-insensitive
+# PSCustomObject conversion; the collector only reads metadata fields below.
+$artiMetadata = Get-Content -LiteralPath $artiMetadataRawPath -Raw | ConvertFrom-Json -AsHashtable
 if (-not $artiMetadata.resolve -or @($artiMetadata.resolve.nodes).Count -lt 1) {
     throw 'Arti Cargo metadata has no resolved dependency graph.'
 }
