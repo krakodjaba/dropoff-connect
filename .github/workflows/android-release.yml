@@ -80,6 +80,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & .\\gradlew.bat :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory --console=plain
           if ($LASTEXITCODE -ne 0) { throw 'Gradle runtime SBOM or license inventory generation/verification failed.' }
+          Copy-Item -LiteralPath '.\\app\\build\\reports\\cyclonedx\\bom.json' -Destination '.\\licenses\\SBOM\\gradle-runtime.cdx.json' -Force
           $generatedBom = '.\\app\\build\\reports\\cyclonedx\\bom.json'
           if (-not (Test-Path -LiteralPath $generatedBom -PathType Leaf)) { throw "Gradle SBOM was not generated: $generatedBom" }
           $document = Get-Content -LiteralPath $generatedBom -Raw | ConvertFrom-Json
