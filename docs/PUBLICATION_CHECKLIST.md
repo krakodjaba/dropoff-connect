@@ -23,12 +23,12 @@
 - [ ] IPv4/IPv6, DNS, Wi-Fi/cellular handover и fail-closed fault injection.
 - [ ] Проверка Arti/Lyrebird child process cleanup после аварийного сброса.
 - [x] Первичная инвентаризация прямых зависимостей и upstream-лицензий; см. docs/THIRD_PARTY_NOTICES.md.
-- [x] CycloneDX Gradle plugin 3.6.1 настроен на точный `releaseRuntimeClasspath`; aggregate SBOM включает resolved runtime graph, а unresolved dependencies блокируют генерацию.
-- [x] Добавлен direct native component inventory (не полный SBOM).
-- [x] Реализован native/transitive CycloneDX collector для Arti, Lyrebird и libXray AAR; он запускается отдельно на trusted `main` через `native-sbom.yml`, а не на каждом PR. Официальный inventory и human review остаются release blockers.
+- [x] Автоматическая генерация и проверка SBOM удалены из стандартного CI и production release workflow.
+- [x] Необязательный native dependency-analysis workflow оставлен для ручного исследования; он не является release gate.
+- [x] Удалены транзитивные license inventory и digest-bound human approval из release gates. Полный аудит лицензий не заявляется.
 - [x] Добавлен экран приложения «Открытые лицензии»; Gradle вкладывает известные license assets в APK, Release integrity task проверяет их наличие.
-- [x] Реализовано извлечение Arti/Lyrebird/Go module/libXray и Gradle runtime LICENSE/NOTICE/COPYING текстов, SHA-256 inventory, APK asset verification и notices-bundle preparation. Fast PR validation run #96 успешно проверил Android/Gradle build и runtime inventory; официальный native artifact с `main` ещё требуется.
-- [x] Release workflow формирует pinned Xray-core source archive и SHA-256 рядом с MPL-2.0 notices. [ ] Проверить официальный generated artifact перед публикацией.
+- [x] Сохранены checked-in LICENSE/NOTICE assets, экран «Открытые лицензии» и notices-bundle preparation; release workflow не требует сгенерированных inventories.
+- [x] Release workflow формирует pinned Xray-core source archive и SHA-256 рядом с MPL-2.0 notices.
 - [ ] Проверка redaction логов и отсутствие секретов в artifacts.
 - [ ] Privacy notice: какие данные остаются локально, какие передаются провайдеру.
 
@@ -41,8 +41,8 @@
 - [ ] Выполнить Release build с production signing на TWS runner.
 - [ ] Проверка подписи, versionCode, SHA-256 и соответствия source commit.
 - [ ] Workflow публикует только Release APK, не Debug APK.
-- [x] Добавлен fail-closed license gate для tag workflow.
-- [x] Native SBOM и upstream license collector реализованы; `native-sbom.yml` формирует combined native/Gradle evidence только на trusted `main`. PR validation ограничена Android build, PowerShell syntax и Gradle runtime SBOM/inventory. Release gate сверяет review queue, SBOM/inventory digests, license texts и source pins. [ ] Выполнить официальный main run; [ ] commit generated evidence; [ ] провести human review; [ ] создать digest-bound `licenses/RELEASE_APPROVED.md`. Gate намеренно блокирует публикацию до этих действий.
+- [x] SBOM, license inventory и human approval gates удалены из tag workflow.
+- [x] `native-sbom.yml` оставлен как необязательный ручной инструмент исследования. Его результаты не используются CI или production release workflow и не являются подтверждением полного аудита.
 - [ ] Подготовить changelog и release notes. [x] Release workflow генерирует source archive, SHA256SUMS и BUILD-MANIFEST.
 - [ ] Проверка установки/обновления поверх предыдущей версии без потери профилей.
 - [ ] Проверка удаления и миграции данных.

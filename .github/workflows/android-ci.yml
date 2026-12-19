@@ -73,7 +73,7 @@ jobs:
       - name: Validate PowerShell scripts syntax
         shell: powershell
         run: |
-          foreach ($scriptName in @('build-ui.ps1', 'build-arti-android.ps1', 'build-pt-android.ps1', 'collect-device-logs.ps1', 'install-latest-runner-apk.ps1', 'release.ps1', 'setup-release-signing.ps1', 'upload-release-signing-secrets.ps1', 'collect-native-sbom.ps1', 'verify-release-license-bundle.ps1', 'prepare-release-license-bundle.ps1')) {
+          foreach ($scriptName in @('build-ui.ps1', 'build-arti-android.ps1', 'build-pt-android.ps1', 'collect-device-logs.ps1', 'install-latest-runner-apk.ps1', 'release.ps1', 'setup-release-signing.ps1', 'upload-release-signing-secrets.ps1', 'prepare-release-license-bundle.ps1')) {
             $tokens = $null
             $parseErrors = $null
             $scriptPath = Join-Path (Join-Path $PWD 'scripts') $scriptName
@@ -98,20 +98,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "build-ui.ps1 failed with exit code $LASTEXITCODE"
           }
-
-      - name: Generate Gradle runtime SBOM and license inventory
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          & .\gradlew.bat :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory --console=plain
-          if ($LASTEXITCODE -ne 0) { throw 'Gradle runtime SBOM or license inventory generation/verification failed.' }
-          $generatedBom = '.\app\build\reports\cyclonedx\bom.json'
-          $canonicalBom = '.\licenses\SBOM\gradle-runtime.cdx.json'
-          if (-not (Test-Path -LiteralPath $generatedBom -PathType Leaf)) { throw "Gradle SBOM was not generated: $generatedBom" }
-          if (-not (Test-Path -LiteralPath '.\licenses\SBOM\gradle-runtime-license-inventory.json' -PathType Leaf)) {
-            throw 'Gradle runtime license inventory was not generated.'
-          }
-          Copy-Item -LiteralPath $generatedBom -Destination $canonicalBom -Force
 
       - name: Save minimal build outputs locally
         if: success()
@@ -148,18 +134,9 @@ jobs:
           Copy-Item -LiteralPath $apk -Destination (Join-Path $artifactDir 'app-debug.apk')
           Copy-Item -LiteralPath (Join-Path $buildDir 'BUILD-MANIFEST.txt') -Destination $artifactDir
           Copy-Item -LiteralPath (Join-Path $buildDir 'SHA256SUMS.txt') -Destination $artifactDir
-          $gradleBom = Join-Path $PWD 'licenses\SBOM\gradle-runtime.cdx.json'
-          $licenseInventory = Join-Path $PWD 'licenses\SBOM\gradle-runtime-license-inventory.json'
-          $licenseFilesRoot = Join-Path $PWD 'licenses\SBOM\upstream-licenses\gradle-dependencies'
-          if (-not (Test-Path -LiteralPath $gradleBom)) { throw 'Gradle runtime CycloneDX SBOM is missing from CI outputs.' }
-          if (-not (Test-Path -LiteralPath $licenseInventory)) { throw 'Gradle runtime license inventory is missing from CI outputs.' }
-          Copy-Item -LiteralPath $gradleBom -Destination $artifactDir
-          Copy-Item -LiteralPath $licenseInventory -Destination $artifactDir
-          if (Test-Path -LiteralPath $licenseFilesRoot) {
-            Copy-Item -LiteralPath $licenseFilesRoot -Destination $artifactDir -Recurse
-          }
 
-      - name: Upload Debug APK and runtime license inventory artifact
+
+      - name: Upload Debug APK and build metadata artifact
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

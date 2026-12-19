@@ -1,18 +1,16 @@
-# Binary redistribution approval
+# Optional manual dependency review record — not a release gate
 
-Copy this file to `RELEASE_APPROVED.md` only after a human review of the exact release candidate.
+This legacy template is retained for an optional future human review. The current CI and production release workflow do not require this file and do not claim a complete dependency license audit.
 
-Required fields:
-- Decision: APPROVED
-- Release tag:
+If a maintainer chooses to perform a separate manual review, record the scope and evidence honestly. Do not mark unknown components as approved and do not create this document merely to make a workflow pass.
+
+Suggested fields for an optional review:
+
+- Review scope and excluded dependency classes:
 - Source commit:
-- Reviewed SBOM files and SHA-256:
+- Reviewed components and upstream versions:
 - Reviewer:
 - Review date (UTC):
-- Unknown license count: 0
-- Incompatible/unapproved license count: 0
-- Required notices delivered: yes
-- Xray-core exact MPL source attached to release: yes
-- Arti and Lyrebird upstream license texts attached: yes
-
-Do not create the approval file merely to make CI pass. A missing approval file intentionally blocks release publication.
+- Unresolved items and assumptions:
+- Applicable notices/source delivery considered:
+- Limitations:

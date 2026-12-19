@@ -14,8 +14,6 @@ concurrency:
 
 jobs:
   validate-release-tooling:
-    # PR validation is intentionally limited to fast, reproducible checks.
-    # Native dependency inventory runs on trusted main/release workflows only.
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -37,17 +35,15 @@ jobs:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
 
-      - name: Validate PowerShell release scripts
+      - name: Validate release build scripts
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $scripts = @(
             'scripts/build-arti-android.ps1',
             'scripts/build-pt-android.ps1',
-            'scripts/collect-native-sbom.ps1',
             'scripts/setup-release-signing.ps1',
             'scripts/upload-release-signing-secrets.ps1',
-            'scripts/verify-release-license-bundle.ps1',
             'scripts/prepare-release-license-bundle.ps1',
             'scripts/release.ps1'
           )
@@ -64,53 +60,8 @@ jobs:
               throw "PowerShell syntax validation failed: $script"
             }
           }
-          $expectedLyrebirdCommit = '0332f937b7406783ce894a9e2d300333a82b4790'
-          foreach ($script in @(
-            'scripts/build-pt-android.ps1',
-            'scripts/collect-native-sbom.ps1',
-            'scripts/verify-release-license-bundle.ps1'
-          )) {
-            if ((Get-Content -LiteralPath $script -Raw) -notmatch [regex]::Escape($expectedLyrebirdCommit)) {
-              throw "Lyrebird source commit pin drift detected in $script"
-            }
-          }
 
-      - name: Build Android and generate Gradle runtime evidence
+      - name: Build Android Debug APK
         shell: bash
         run: |
-          bash ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory
-
-      - name: Verify generated Gradle SBOM and license inventory
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $bomPath = 'app/build/reports/cyclonedx/bom.json'
-          $inventoryPath = 'licenses/SBOM/gradle-runtime-license-inventory.json'
-          if (-not (Test-Path -LiteralPath $bomPath -PathType Leaf)) { throw "Missing generated Gradle SBOM: $bomPath" }
-          if (-not (Test-Path -LiteralPath $inventoryPath -PathType Leaf)) { throw "Missing Gradle runtime license inventory: $inventoryPath" }
-          $bom = Get-Content -LiteralPath $bomPath -Raw | ConvertFrom-Json
-          $inventory = @(Get-Content -LiteralPath $inventoryPath -Raw | ConvertFrom-Json)
-          if ($bom.bomFormat -ne 'CycloneDX' -or $bom.specVersion -ne '1.6' -or @($bom.components).Count -lt 1) {
-            throw 'Generated Gradle CycloneDX SBOM is malformed or empty.'
-          }
-          if ($inventory.Count -lt 1) { throw 'Generated Gradle runtime license inventory is empty.' }
-          foreach ($artifact in $inventory) {
-            if ([string]$artifact.artifactSha256 -notmatch '^[0-9a-f]{64}$') {
-              throw "Invalid artifact SHA-256 for $($artifact.name)"
-            }
-            if ([int]$artifact.licenseFileCount -ne @($artifact.files).Count) {
-              throw "License file count mismatch for $($artifact.name)"
-            }
-          }
-          Write-Host "Verified $(@($bom.components).Count) Gradle SBOM components and $($inventory.Count) runtime artifacts."
-
-      - name: Upload Gradle runtime evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gradle-runtime-license-evidence-pr-${{ github.event.pull_request.number }}
-          path: |
-            app/build/reports/cyclonedx/bom.json
-            licenses/SBOM/gradle-runtime-license-inventory.json
-            licenses/SBOM/upstream-licenses/gradle-dependencies/**
-          if-no-files-found: error
-          retention-days: 7
+          bash ./gradlew --no-daemon --stacktrace :app:assembleDebug

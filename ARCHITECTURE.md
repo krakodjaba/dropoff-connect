@@ -132,7 +132,7 @@ GitHub Actions workflow \`.github/workflows/android-ci.yml\` выполняет�
 
 ### Production Release
 
-Production Release должен собираться только по version tag \`v<versionName>\` и только на защищённом self-hosted Windows runner. Поток выпуска:
+Production Release собирается по защищённому version tag `v<versionName>` на self-hosted Windows runner. Поток выпуска:
 
 ~~~text
 Reviewed main commit
@@ -144,42 +144,43 @@ Reviewed main commit
           └─ release workflow
                ├─ decode keystore from GitHub Secret into RUNNER_TEMP
                ├─ verify tag ↔ versionName/versionCode
-               ├─ generate Gradle SBOM + license preflight
                ├─ unit tests + signed assembleRelease
                ├─ native runtime integrity
                ├─ apksigner verify + certificate fingerprint pin
                ├─ SHA-256 + build manifest + source archive
+               ├─ LICENSE/NOTICE bundle + pinned Xray-core source archive
                └─ create GitHub Release and upload assets
 ~~~
 
-Release workflow должен иметь только \`contents: write\`; secrets доступны только job, запускаемому по tag. Fork PR не получают доступ к keystore. Ключ не хранится в Git, workspace artifacts или логах. Временный файл keystore удаляется в cleanup step.
+Release workflow имеет только `contents: write`; secrets доступны только job, запускаемому по tag. Fork PR не получают доступ к keystore. Ключ не хранится в Git, workspace artifacts или логах. Временный файл keystore удаляется в cleanup step.
 
 ### Signing model
 
-DROP//OFF sideload distribution использует собственный стабильный production keystore. RSA 4096, PKCS12, срок действия не менее 25 лет; alias и пароли задаются отдельно. SHA-256 fingerprint сертификата фиксируется как GitHub Secret \`DROP_OFF_SIGNING_CERT_SHA256\` и сравнивается с выводом \`apksigner --print-certs\`.
+DROP//OFF sideload distribution использует собственный стабильный production keystore. RSA 4096, PKCS12, срок действия не менее 25 лет; alias и пароли задаются отдельно. SHA-256 fingerprint сертификата фиксируется как GitHub Secret `DROP_OFF_SIGNING_CERT_SHA256` и сравнивается с выводом `apksigner --print-certs`.
 
 Потеря ключа означает невозможность обновить уже установленную копию приложения поверх старой с тем же package ID. Keystore и пароль должны иметь отдельную зашифрованную offline backup-копию. Ротация допустима только через заранее спланированную миграцию/переустановку, а не незаметную замену файла.
 
-Локальный bootstrap: \`scripts/setup-release-signing.ps1\`. Он генерирует ключ на машине владельца и загружает его в GitHub Actions Secrets через GitHub CLI. Сам ключ и пароли не должны передаваться в чат или коммититься.
+Локальный bootstrap: `scripts/setup-release-signing.ps1`. Он генерирует ключ на машине владельца и загружает его в GitHub Actions Secrets через GitHub CLI. Сам ключ и пароли не должны передаваться в чат или коммититься.
 
 ### Release gate
 
-Release workflow обязан завершаться ошибкой, если отсутствуют signing secrets, certificate fingerprint, полный SBOM/license inventory, обязательные LICENSE/NOTICE, Xray-core MPL source bundle или подтверждение лицензионной проверки. Tag push не должен обходить эти проверки.
+Release workflow блокирует публикацию при отсутствии signing secrets, certificate fingerprint, защищённого version tag, точного совпадения tag с текущим `main`, успешной сборки, native binary integrity, корректной APK-подписи или pinned source/notices bundle.
 
-**Текущее состояние:** Release workflow и signing bootstrap готовятся в ветке \`release/public-readiness\`. Keystore ещё не создан/загружен, production Release и опубликованный tag отсутствуют. Публичный бинарный выпуск не разрешён до прохождения license gate и device acceptance.
+**SBOM и license inventory gates удалены.** Стандартный CI и production Release не генерируют и не проверяют SBOM, не строят транзитивные license inventories и не требуют digest-bound human approval. Репозиторий не заявляет о выполнении полного аудита лицензий. Известные dependency declarations, lock-файлы, source pins, исходники и checked-in LICENSE/NOTICE сохранены для самостоятельного исследования. Отдельный `native-sbom.yml` оставлен как необязательный ручной исследовательский workflow и не влияет на публикацию.
 
 ## 9. Лицензии и происхождение компонентов
 
-Корневой Apache-2.0 распространяется только на first-party файлы, права на которые принадлежат правообладателям проекта. Сторонние компоненты сохраняют свои лицензии:
+Корневой Apache-2.0 распространяется только на first-party файлы, права на которые принадлежат правообладателям проекта. Сторонние компоненты сохраняют собственные условия:
+
 - libXray wrapper — MIT;
-- Xray-core — MPL-2.0;
-- Arti — Apache-2.0 OR MIT (в реестре выбрана Apache-2.0 ветвь);
-- Lyrebird — BSD-3-Clause;
-- AndroidX/Jetpack, Kotlin, coroutines, ZXing — Apache-2.0.
+- Xray-core — MPL-2.0; release packaging прикладывает source archive закреплённого upstream commit и checksum;
+- Arti — upstream dual-license Apache-2.0 OR MIT;
+- Lyrebird — upstream module tree содержит BSD notice blocks;
+- AndroidX/Jetpack, Kotlin, coroutines и ZXing — известные прямые зависимости с собственными upstream license declarations.
 
-Текущая инвентаризация прямых зависимостей не является полным SBOM. Требуются транзитивные Rust crates Arti, Go modules Lyrebird, содержимое libXray AAR, runtime dependency graph Android, upstream license texts и notices. Для Xray-core получатель APK должен иметь доступ к соответствующему исходному коду exact pinned commit под MPL-2.0.
+Этот список не является полным транзитивным dependency inventory. Состав Rust crates Arti, Go modules Lyrebird, Android runtime graph и все вложенные AAR/native payloads не заявляются как полностью проаудированные. В CI/release нет автоматической генерации SBOM, транзитивной license inventory или digest-bound human approval. Исходники, версии, lock-файлы, source pins и доступные LICENSE/NOTICE материалы сохранены для самостоятельного исследования.
 
-Подробности и блокирующие пункты: \`docs/THIRD_PARTY_NOTICES.md\`, \`licenses/README.md\`, \`docs/PUBLICATION_CHECKLIST.md\`.
+Подробный неполный список известных компонентов: `docs/THIRD_PARTY_NOTICES.md`; материалы поставки: `licenses/README.md`.
 
 ## 10. Проверки и ограничения
 

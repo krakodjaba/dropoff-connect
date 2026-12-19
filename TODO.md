@@ -49,21 +49,22 @@
 
 ## P3 — публикация открытого проекта
 
-- [x] Русскоязычный README, Architecture и TODO обновлены в этой ветке.
+- [x] Русскоязычный README, Architecture и TODO обновлены.
 - [x] Добавлены инструкции для контрибьюторов и шаблоны Issue/PR.
 - [x] Добавлена политика ответственного сообщения об уязвимостях.
-- [ ] Выбрать и добавить LICENSE. Рекомендация для обсуждения: Apache-2.0 (явный patent grant); окончательное решение — за владельцем.
-- [ ] Сгенерировать полный SBOM и транзитивный license inventory для libXray, Arti, Lyrebird и Android-зависимостей.
-- [ ] Проверить, что обязательные LICENSE/NOTICE не исключаются из распространяемого APK без альтернативного способа их предоставить.
-- [ ] Подготовить release signing key в защищённом хранилище и проверить воспроизводимый release build.
-- [ ] Перестроить tag-release pipeline: публиковать только production-signed Release APK, а не Debug APK.
+- [x] Выбрана Apache-2.0 для first-party code; сторонние компоненты сохраняют собственные лицензии.
+- [x] Сохранены известные LICENSE/NOTICE тексты, версии зависимостей, lock-файлы, source pins и исходники.
+- [x] SBOM generation, transitive license inventory и digest-bound human approval удалены из default CI/release path.
+- [x] Optional native dependency-analysis tooling оставлен отдельно для ручного исследования; он не является release gate.
+- [x] Tag-release pipeline публикует только production-signed Release APK и проверяет подпись/native binary integrity.
+- [ ] Проверить, что применимые LICENSE/NOTICE и соответствующий Xray-core MPL source delivery актуальны для фактически поставляемого бинарника.
 - [ ] Включить GitHub Discussions и выбрать официальный адрес донатов; пока не добавлять неподтверждённые ссылки.
 - [ ] Подготовить скриншоты, changelog, privacy notice и страницу релиза.
 - [ ] Перевести оставшиеся исторические документы P1–P3 на русский язык.
 
-## Блокирующие публикацию вопросы
+## Открытые вопросы перед публикацией
 
-1. Лицензия проекта отсутствует. Без неё нельзя корректно объявлять репозиторий open source.
-2. Донат-платформа/ссылка не выбрана.
-3. Автоматический GitHub Release отключён до готовности production signing pipeline. Текущий CI предназначен для проверки и Debug build.
-4. P4.3.0 требует физического device acceptance и packet capture; зелёный CI не заменяет эти проверки.
+1. Донат-платформа/ссылка не выбрана.
+2. Полный транзитивный аудит лицензий не выполнялся и не заявляется; получатели могут самостоятельно изучить исходники, версии зависимостей и upstream notices.
+3. Device acceptance и packet capture не выполнены; зелёный CI не заменяет эти проверки.
+4. Production signing/release readiness необходимо подтвердить на актуальном commit и runner перед созданием version tag.
