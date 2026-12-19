@@ -31,7 +31,13 @@ jobs:
               throw "Required command '$name' is not installed for the runner service account."
             }
           }
-          $javaExe = (Get-Command java.exe -ErrorAction Stop).Source
+          # Match Android CI: JAVA_HOME is authoritative; PATH may point to a different JDK.
+          $javaExe = if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME) -and
+              (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin\java.exe') -PathType Leaf)) {
+            Join-Path $env:JAVA_HOME 'bin\java.exe'
+          } else {
+            (Get-Command java.exe -ErrorAction Stop).Source
+          }
           $javaVersion = (& $env:ComSpec /d /c "`"$javaExe`" -version 2>&1" | Out-String)
           if ($LASTEXITCODE -ne 0 -or $javaVersion -notmatch 'version "21\.') {
             throw "JDK 21 is required for Gradle SBOM generation. Detected: $javaVersion"
