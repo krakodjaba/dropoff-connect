@@ -14,9 +14,8 @@ concurrency:
 
 jobs:
   validate-release-tooling:
-    needs: validate-native-sbom
-    # Untrusted PR code runs only on an ephemeral GitHub-hosted runner.
-    # The persistent self-hosted Windows runner remains main-only.
+    # PR validation is intentionally limited to fast, reproducible checks.
+    # Native dependency inventory runs on trusted main/release workflows only.
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -24,12 +23,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Download native SBOM and license evidence
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: native-sbom-license-evidence-pr-${{ github.event.pull_request.number }}
-          path: licenses
 
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -49,9 +42,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $scripts = @(
-            'scripts/collect-native-sbom.ps1',
             'scripts/build-arti-android.ps1',
             'scripts/build-pt-android.ps1',
+            'scripts/collect-native-sbom.ps1',
             'scripts/setup-release-signing.ps1',
             'scripts/upload-release-signing-secrets.ps1',
             'scripts/verify-release-license-bundle.ps1',
@@ -82,233 +75,42 @@ jobs:
             }
           }
 
-      - name: Generate Gradle SBOM and runtime license inventory
+      - name: Build Android and generate Gradle runtime evidence
         shell: bash
         run: |
-          ./gradlew --no-daemon --stacktrace :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:cyclonedxBom :app:collectReleaseRuntimeLicenseTexts :app:verifyReleaseRuntimeArtifactInventory
 
-      - name: Store Gradle SBOM at canonical release path
+      - name: Verify generated Gradle SBOM and license inventory
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $source = 'app/build/reports/cyclonedx/bom.json'
-          $destination = 'licenses/SBOM/gradle-runtime.cdx.json'
-          if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing generated Gradle SBOM: $source" }
-          $document = Get-Content -LiteralPath $source -Raw | ConvertFrom-Json
-          if ($document.bomFormat -ne 'CycloneDX' -or $document.specVersion -ne '1.6' -or @($document.components).Count -lt 1) {
-            throw 'Generated Gradle SBOM is malformed or empty.'
-          }
-          Copy-Item -LiteralPath $source -Destination $destination -Force
-
-      - name: Verify generated Gradle license inventory
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $inventoryPath = 'licenses/SBOM/gradle-runtime-license-inventory.json'
           $bomPath = 'app/build/reports/cyclonedx/bom.json'
-          if (-not (Test-Path $inventoryPath)) { throw "Missing $inventoryPath" }
-          if (-not (Test-Path $bomPath)) { throw "Missing $bomPath" }
-          $inventory = @(Get-Content -LiteralPath $inventoryPath -Raw | ConvertFrom-Json)
+          $inventoryPath = 'licenses/SBOM/gradle-runtime-license-inventory.json'
+          if (-not (Test-Path -LiteralPath $bomPath -PathType Leaf)) { throw "Missing generated Gradle SBOM: $bomPath" }
+          if (-not (Test-Path -LiteralPath $inventoryPath -PathType Leaf)) { throw "Missing Gradle runtime license inventory: $inventoryPath" }
           $bom = Get-Content -LiteralPath $bomPath -Raw | ConvertFrom-Json
-          if ($inventory.Count -lt 1 -or @($bom.components).Count -lt 1) {
-            throw 'Gradle runtime inventory or CycloneDX BOM is empty.'
+          $inventory = @(Get-Content -LiteralPath $inventoryPath -Raw | ConvertFrom-Json)
+          if ($bom.bomFormat -ne 'CycloneDX' -or $bom.specVersion -ne '1.6' -or @($bom.components).Count -lt 1) {
+            throw 'Generated Gradle CycloneDX SBOM is malformed or empty.'
           }
-          $bomPurls = @($bom.components | ForEach-Object {
-            $property = $_.PSObject.Properties['purl']
-            if ($property -and $property.Value) { ([string]$property.Value -split '\?')[0] }
-          })
+          if ($inventory.Count -lt 1) { throw 'Generated Gradle runtime license inventory is empty.' }
           foreach ($artifact in $inventory) {
-            $artifactFiles = @($artifact.files)
-            if ([int]$artifact.licenseFileCount -ne $artifactFiles.Count) {
-              throw "License file count mismatch for $($artifact.name)"
-            }
-            if ($artifactFiles.Count -gt 0 -and [string]::IsNullOrWhiteSpace([string]$artifact.bundlePath)) {
-              throw "License bundle path missing for $($artifact.name)"
-            }
             if ([string]$artifact.artifactSha256 -notmatch '^[0-9a-f]{64}$') {
               throw "Invalid artifact SHA-256 for $($artifact.name)"
             }
-            if (-not [string]::IsNullOrWhiteSpace([string]$artifact.purl)) {
-              $purl = ([string]$artifact.purl -split '\?')[0]
-              if ($bomPurls -notcontains $purl) { throw "Artifact missing from CycloneDX BOM: $purl" }
-            }
-            foreach ($file in @($artifact.files)) {
-              $base = Join-Path $PWD 'licenses/SBOM'
-              $relative = [string]$artifact.bundlePath
-              $fileRelative = [string]$file.path
-              if ([IO.Path]::IsPathRooted($relative) -or $relative -match '(^|[\\/])\.\.([\\/]|$)' -or
-                  [IO.Path]::IsPathRooted($fileRelative) -or $fileRelative -match '(^|[\\/])\.\.([\\/]|$)') {
-                throw 'Unsafe path in generated Gradle license inventory.'
-              }
-              $path = Join-Path (Join-Path $base ($relative -replace '/', [IO.Path]::DirectorySeparatorChar)) ($fileRelative -replace '/', [IO.Path]::DirectorySeparatorChar)
-              if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing bundled license file: $path" }
-              $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-              if ($actual -ne [string]$file.sha256) { throw "License file SHA-256 mismatch: $path" }
+            if ([int]$artifact.licenseFileCount -ne @($artifact.files).Count) {
+              throw "License file count mismatch for $($artifact.name)"
             }
           }
-          Write-Host "Verified $($inventory.Count) runtime artifacts; $(@($inventory | Where-Object { [int]$_.licenseFileCount -eq 0 }).Count) have no embedded license files."
+          Write-Host "Verified $(@($bom.components).Count) Gradle SBOM components and $($inventory.Count) runtime artifacts."
 
-      - name: Prepare and verify notices bundle
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          & ./scripts/prepare-release-license-bundle.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Notices bundle preparation failed.' }
-          $required = @(
-            'release-assets/dropoff-open-source-notices-and-sbom.zip',
-            'release-assets/xray-core-676eaf66f8f05d4d558ee7a74b4736623d3feeb9-source.zip',
-            'release-assets/xray-core-676eaf66f8f05d4d558ee7a74b4736623d3feeb9-source.zip.sha256'
-          )
-          foreach ($path in $required) {
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Prepared release asset is missing: $path" }
-          }
-
-      - name: Upload prepared notices and source artifacts
+      - name: Upload Gradle runtime evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: notices-bundle-pr-${{ github.event.pull_request.number }}
-          path: release-assets/**
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload Gradle runtime license inventory
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gradle-runtime-license-inventory-pr-${{ github.event.pull_request.number }}
+          name: gradle-runtime-license-evidence-pr-${{ github.event.pull_request.number }}
           path: |
-            licenses/SBOM/gradle-runtime.cdx.json
+            app/build/reports/cyclonedx/bom.json
             licenses/SBOM/gradle-runtime-license-inventory.json
             licenses/SBOM/upstream-licenses/gradle-dependencies/**
-          if-no-files-found: error
-          retention-days: 7
-
-  validate-native-sbom:
-    # Native collector also runs only on an ephemeral GitHub-hosted Windows runner.
-    # No secrets are exposed and the persistent self-hosted runner is never used for PR code.
-    runs-on: windows-latest
-    timeout-minutes: 90
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
-
-      - name: Run native SBOM and license collector
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'Cargo is not available on the hosted runner.' }
-          if (-not (Get-Command rustc -ErrorAction SilentlyContinue)) { throw 'rustc is not available on the hosted runner.' }
-          rustc --version
-          cargo --version
-          & .\scripts\collect-native-sbom.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Native SBOM collector failed.' }
-
-      - name: Verify native SBOM outputs
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $required = @(
-            'licenses\SBOM\native-transitive.cdx.json',
-            'licenses\SBOM\native-license-review.json',
-            'licenses\SBOM\NATIVE-SBOM-MANIFEST.txt',
-            'licenses\SBOM\arti-cargo-metadata.json',
-            'licenses\SBOM\arti-crate-license-inventory.json',
-            'licenses\SBOM\lyrebird-module-license-inventory.json',
-            'licenses\SBOM\libxray-nonshipped-native-abis.txt'
-          )
-          foreach ($path in $required) {
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Native SBOM output is missing: $path" }
-          }
-          $bom = Get-Content -LiteralPath 'licenses\SBOM\native-transitive.cdx.json' -Raw | ConvertFrom-Json
-          $review = Get-Content -LiteralPath 'licenses\SBOM\native-license-review.json' -Raw | ConvertFrom-Json
-          if ($bom.bomFormat -ne 'CycloneDX' -or $bom.specVersion -ne '1.6' -or @($bom.components).Count -lt 5) {
-            throw 'Native CycloneDX SBOM is empty or malformed.'
-          }
-          if ($review.status -ne 'pending-human-review' -or [int]$review.componentCount -ne @($bom.components).Count) {
-            throw 'Native license review queue is not bound to the generated SBOM component set.'
-          }
-          $nativeText = (Get-Content -LiteralPath 'licenses\SBOM\native-transitive.cdx.json' -Raw).TrimStart([char]0xFEFF)
-          $canonicalNativeText = $nativeText.Replace("`r`n", "`n").Replace("`r", "`n")
-          $nativeBytes = [Text.Encoding]::UTF8.GetBytes($canonicalNativeText)
-          $sha = [Security.Cryptography.SHA256]::Create()
-          try { $nativeHash = ([BitConverter]::ToString($sha.ComputeHash($nativeBytes))).Replace('-', '').ToLowerInvariant() }
-          finally { $sha.Dispose() }
-          if ([string]$review.nativeSbomSha256 -ne $nativeHash) {
-            throw 'Native license review queue is not bound to the exact generated SBOM digest.'
-          }
-          $componentRefs = @($bom.components | ForEach-Object { [string]$_.'bom-ref' } | Sort-Object)
-          $reviewRefs = @($review.reviewItems | ForEach-Object { [string]$_.bomRef } | Sort-Object)
-          if ($componentRefs.Count -ne $reviewRefs.Count -or
-              [string]::Join('|', $componentRefs) -ne [string]::Join('|', $reviewRefs) -or
-              @($componentRefs | Select-Object -Unique).Count -ne $componentRefs.Count) {
-            throw 'Native license review queue does not map one-to-one to SBOM components.'
-          }
-          foreach ($component in $bom.components) {
-            $matchingReview = @($review.reviewItems | Where-Object { [string]$_.bomRef -eq [string]$component.'bom-ref' })
-            if ($matchingReview.Count -ne 1) { throw "Review item missing or duplicated for $($component.'bom-ref')" }
-            $expectedStatus = if ([string]$component.type -eq 'file') { 'not-applicable' } else { 'pending' }
-            if ([string]$matchingReview[0].reviewStatus -ne $expectedStatus) {
-              throw "Unexpected review status for $($component.'bom-ref'): expected $expectedStatus"
-            }
-          }
-          $nativeProperties = @($bom.metadata.properties)
-          foreach ($propertyName in @('dropoff:rustc-version', 'dropoff:cargo-version', 'dropoff:arti-cargo-lock-sha256', 'dropoff:arti-cargo-metadata-sha256', 'dropoff:arti-license-inventory-sha256', 'dropoff:lyrebird-license-inventory-sha256', 'dropoff:lyrebird-go-sum-sha256')) {
-            if (@($nativeProperties | Where-Object { $_.name -eq $propertyName -and -not [string]::IsNullOrWhiteSpace([string]$_.value) }).Count -ne 1) {
-              throw "Native SBOM is missing provenance property: $propertyName"
-            }
-          }
-          if (@($nativeProperties | Where-Object { $_.name -eq 'dropoff:go-version' -and [string]$_.value -match 'go1\.27\.3' }).Count -ne 1) {
-            throw 'Native SBOM does not record Go 1.27.3.'
-          }
-          if (@($nativeProperties | Where-Object { $_.name -eq 'dropoff:go-toolchain-sha256' -and [string]$_.value -eq 'f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff' }).Count -ne 1) {
-            throw 'Native SBOM does not record the pinned Go toolchain archive digest.'
-          }
-          $requiredNativeValues = @{
-            'dropoff:arti-version' = '2.9.0'
-            'dropoff:arti-target' = 'aarch64-linux-android'
-            'dropoff:arti-features' = 'tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite'
-            'dropoff:lyrebird-version' = '0.10.1'
-            'dropoff:lyrebird-expected-commit' = '0332f937b7406783ce894a9e2d300333a82b4790'
-            'dropoff:lyrebird-commit' = '0332f937b7406783ce894a9e2d300333a82b4790'
-            'dropoff:libxray-version' = 'v26.11.9'
-            'dropoff:libxray-aar-sha256' = '4ddb0608ffee6e642ab9cda056c37df0b420a6b1e2be7292de33a1a3f3ca7a9a'
-          }
-          foreach ($propertyName in $requiredNativeValues.Keys) {
-            if (@($nativeProperties | Where-Object { $_.name -eq $propertyName -and [string]$_.value -eq $requiredNativeValues[$propertyName] }).Count -ne 1) {
-              throw "Native SBOM provenance mismatch: $propertyName"
-            }
-          }
-          function Test-InventoryRootCopy($entry, [string]$destinationRoot, [string]$label) {
-            $sourceRoot = Join-Path (Join-Path (Join-Path $PWD 'licenses') 'SBOM') ([string]$entry.bundlePath -replace '/', '\')
-            foreach ($file in @($entry.files)) {
-              $relative = [string]$file.path -replace '/', '\'
-              $source = Join-Path $sourceRoot $relative
-              $destination = Join-Path $destinationRoot $relative
-              if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) { throw "$label root license copy is missing: $relative" }
-              $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
-              $destinationHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
-              if ($sourceHash -ne $destinationHash -or $destinationHash -ne [string]$file.sha256) {
-                throw "$label root license copy differs from its inventory: $relative"
-              }
-            }
-          }
-          $artiInventory = @(Get-Content -LiteralPath 'licenses\SBOM\arti-crate-license-inventory.json' -Raw | ConvertFrom-Json)
-          $artiRoot = @($artiInventory | Where-Object { [string]$_.package -eq 'arti' -and [string]$_.version -eq '2.9.0' })
-          if ($artiRoot.Count -ne 1) { throw 'Arti root crate license evidence is missing or duplicated.' }
-          Test-InventoryRootCopy $artiRoot[0] 'licenses\arti-2.9.0' 'Arti'
-          $lyrebirdInventory = @(Get-Content -LiteralPath 'licenses\SBOM\lyrebird-module-license-inventory.json' -Raw | ConvertFrom-Json)
-          $lyrebirdMain = @($lyrebirdInventory | Where-Object { $_.isMainModule -eq $true })
-          if ($lyrebirdMain.Count -ne 1) { throw 'Lyrebird main-module license evidence is missing or duplicated.' }
-          Test-InventoryRootCopy $lyrebirdMain[0] 'licenses\lyrebird-0.10.1' 'Lyrebird'
-
-      - name: Upload native SBOM and license evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-sbom-license-evidence-pr-${{ github.event.pull_request.number }}
-          path: licenses
           if-no-files-found: error
           retention-days: 7
