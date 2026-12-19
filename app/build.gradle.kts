@@ -173,8 +173,8 @@ android {
         applicationId = "digital.dropoff.mobile"
         minSdk = 28
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.4.0-p4.3.1-runtime-recovery"
+        versionCode = 22
+        versionName = "0.4.0-p4.3.2-runtime-recovery"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
