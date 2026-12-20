@@ -19,6 +19,9 @@ val releaseKeyAlias = System.getenv("DROP_OFF_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("DROP_OFF_KEY_PASSWORD")
 val releaseSigningReady = listOf(releaseStore, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 
+val multiAbiEnabled = providers.gradleProperty("dropoff.multiAbi").orNull == "true"
+val supportedAndroidAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val nativeRuntimeAbis = if (multiAbiEnabled) supportedAndroidAbis else listOf("arm64-v8a")
 val libXrayVersion = "v26.11.9"
 val libXrayZipSha256 = "1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a57019619ba9fa48"
 val libXrayAarSha256 = "4ddb0608ffee6e642ab9cda056c37df0b420a6b1e2be7292de33a1a3f3ca7a9a"
@@ -88,8 +91,11 @@ fun verifyArm64Elf(file: File) {
     check(machine == 183) { "${file.name} ELF machine is $machine; expected AArch64 (183)" }
 }
 
-val nativeRuntimeFiles = nativeRuntimeBlobPins.keys.associateWith { name ->
-    layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/$name").asFile
+val nativeRuntimeFiles = nativeRuntimeAbis.associateWith { abi ->
+    mapOf(
+        "libarti.so" to layout.projectDirectory.file("src/main/jniLibs/$abi/libarti.so").asFile,
+        "liblyrebird.so" to layout.projectDirectory.file("src/main/jniLibs/$abi/liblyrebird.so").asFile,
+    )
 }
 
 val verifyNativeSourceRuntime = tasks.register("verifyNativeSourceRuntime") {
