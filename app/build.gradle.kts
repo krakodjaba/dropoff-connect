@@ -402,7 +402,9 @@ tasks.named("preBuild").configure {
 // Fail closed at the actual Release packaging boundary. Debug CI remains buildable
 // without production credentials; an unsigned Release APK must never be produced.
 tasks.configureEach {
-    if (name == "packageRelease" || name == "validateSigningRelease") {
+    val isReleasePackagingTask = name.startsWith("package") && name.endsWith("Release")
+    val isReleaseSigningTask = name.startsWith("validateSigning") && name.endsWith("Release")
+    if (isReleasePackagingTask || isReleaseSigningTask) {
         doFirst {
             check(releaseSigningReady) {
                 "Release signing is mandatory. Set DROP_OFF_KEYSTORE, DROP_OFF_KEYSTORE_PASSWORD, DROP_OFF_KEY_ALIAS and DROP_OFF_KEY_PASSWORD."
