@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.4.0-p4.3.2-runtime-recovery — published pre-release
+## 0.4.0-p4.3.2-runtime-recovery — pre-release
 
-This pre-release includes runtime recovery and profile/subscription handling fixes, plus hardened production packaging and version-specific release notes. Automated build and production-signing checks passed. Physical-device acceptance and gateway packet capture remain pending; this is not a stable release.
+This pre-release includes runtime recovery and profile/subscription handling fixes, plus hardened production packaging and version-specific release notes. Automated build and packaging checks passed for all four ABIs. **Physical runtime testing has been completed only on `arm64-v8a`.** The `armeabi-v7a`, `x86`, and `x86_64` variants, as well as the Universal APK, have not been independently runtime-tested on representative devices or emulators. Gateway packet capture remains pending. This is not a stable release.
 
 - Fixed share-link import model: standalone local profile instead of clearing the subscription list.
 - Added node merging, duplicate outbound deduplication and tag-conflict resolution.
