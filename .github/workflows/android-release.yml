@@ -147,38 +147,57 @@ jobs:
           DROP_OFF_KEY_PASSWORD: ${{ secrets.DROP_OFF_KEY_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
-          & .\scripts\release.ps1
+          & .\scripts\release.ps1 -MultiAbi
           if ($LASTEXITCODE -ne 0) { throw 'Production Release build or apksigner verification failed.' }
 
-      - name: Pin signing certificate and stage release assets
+      - name: Pin signing certificate and stage five release APKs
         shell: powershell
         env:
           DROP_OFF_SIGNING_CERT_SHA256: ${{ secrets.DROP_OFF_SIGNING_CERT_SHA256 }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $apk = '.\app\build\outputs\apk\release\app-release.apk'
-          if (-not (Test-Path $apk)) { throw 'Signed Release APK is missing.' }
+          $apkDir = '.\app\build\outputs\apk\release'
+          $apks = @(Get-ChildItem -LiteralPath $apkDir -Filter '*.apk' -File | Sort-Object Name)
+          if ($apks.Count -ne 5) { throw "Expected five signed APKs (four ABI splits + Universal), found $($apks.Count)." }
           $buildTools = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Directory | Sort-Object { [version]($_.Name -replace '-.*$', '') } -Descending | Select-Object -First 1
           if (-not $buildTools) { throw 'Android Build Tools not found.' }
           $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
-          $signature = (& $apksigner verify --verbose --print-certs $apk 2>&1 | Out-String)
-          if ($LASTEXITCODE -ne 0) { throw "apksigner verification failed: $signature" }
-          $match = [regex]::Match($signature, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)')
-          if (-not $match.Success) { throw 'apksigner did not report a signer certificate SHA-256 fingerprint.' }
-          $actualFingerprint = ($match.Groups[1].Value -replace ':', '').ToLowerInvariant()
           if ([string]::IsNullOrWhiteSpace($env:DROP_OFF_SIGNING_CERT_SHA256)) { throw 'Missing production signing secret: DROP_OFF_SIGNING_CERT_SHA256' }
           $expectedFingerprint = ($env:DROP_OFF_SIGNING_CERT_SHA256 -replace ':', '').ToLowerInvariant()
           if ($expectedFingerprint -notmatch '^[0-9a-f]{64}$') { throw 'DROP_OFF_SIGNING_CERT_SHA256 must contain exactly 64 hexadecimal characters.' }
-          if ($actualFingerprint -ne $expectedFingerprint) {
-            throw "Signing certificate fingerprint mismatch. Expected=$expectedFingerprint Actual=$actualFingerprint"
-          }
 
           $out = Join-Path $PWD 'release-assets'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $releaseApk = Join-Path $out 'dropoff-connect-release.apk'
-          Copy-Item $apk $releaseApk
-          $releaseApkHash = (Get-FileHash -LiteralPath $releaseApk -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$releaseApkHash  dropoff-connect-release.apk"
+          $publishedNames = @()
+          foreach ($apk in $apks) {
+            $signature = (& $apksigner verify --verbose --print-certs $apk.FullName 2>&1 | Out-String)
+            if ($LASTEXITCODE -ne 0) { throw "apksigner verification failed for $($apk.Name): $signature" }
+            $match = [regex]::Match($signature, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)')
+            if (-not $match.Success) { throw "No signer certificate fingerprint reported for $($apk.Name)." }
+            $actualFingerprint = ($match.Groups[1].Value -replace ':', '').ToLowerInvariant()
+            if ($actualFingerprint -ne $expectedFingerprint) {
+              throw "Signing certificate fingerprint mismatch for $($apk.Name). Expected=$expectedFingerprint Actual=$actualFingerprint"
+            }
+
+            if ($apk.BaseName -match 'universal') {
+              $abiName = 'universal'
+            } elseif ($apk.BaseName -match '(arm64-v8a|armeabi-v7a|x86_64|x86)') {
+              $abiName = $Matches[1]
+            } else {
+              throw "Unable to identify ABI split from APK filename: $($apk.Name)"
+            }
+            $releaseName = "dropoff-connect-$abiName-release.apk"
+            if ($publishedNames -contains $releaseName) { throw "Duplicate release APK variant: $releaseName" }
+            $publishedNames += $releaseName
+            $releaseApk = Join-Path $out $releaseName
+            Copy-Item -LiteralPath $apk.FullName -Destination $releaseApk
+            $hash = (Get-FileHash -LiteralPath $releaseApk -Algorithm SHA256).Hash.ToLowerInvariant()
+            Set-Content -LiteralPath "$releaseApk.sha256" -Encoding ascii -NoNewline -Value "$hash  $releaseName"
+            Write-Host "Verified production signature and staged $releaseName · SHA-256 $hash"
+          }
+          if ($publishedNames.Count -ne 5 -or -not ($publishedNames -contains 'dropoff-connect-universal-release.apk')) {
+            throw "Release APK set is incomplete: $publishedNames"
+          }
           Copy-Item '.\licenses\THIRD_PARTY_NOTICES.md' (Join-Path $out 'THIRD_PARTY_NOTICES.md')
           Copy-Item '.\LICENSE' (Join-Path $out 'DROP-OFF-LICENSE-Apache-2.0.txt')
           @(
@@ -186,7 +205,8 @@ jobs:
             "Tag: $env:GITHUB_REF_NAME"
             "Version: $env:DROP_OFF_RELEASE_VERSION"
             "Source commit: $env:DROP_OFF_RELEASE_COMMIT"
-            "Signing certificate SHA-256: $actualFingerprint"
+            "Signing certificate SHA-256: $expectedFingerprint"
+            "APK variants: arm64-v8a, armeabi-v7a, x86, x86_64, universal"
             "Workflow run: $env:GITHUB_RUN_ID"
             "Built at UTC: $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))"
           ) | Out-File -FilePath (Join-Path $out 'BUILD-MANIFEST.txt') -Encoding utf8
@@ -200,9 +220,7 @@ jobs:
               "$hash  $($_.Name)"
             }
           [IO.File]::WriteAllLines($sumPath, [string[]]$sumLines, [Text.Encoding]::ASCII)
-          if ((Get-Content -LiteralPath $sumPath).Count -lt 1) {
-            throw 'SHA256SUMS.txt was not generated or contains no entries.'
-          }
+          if ((Get-Content -LiteralPath $sumPath).Count -lt 1) { throw 'SHA256SUMS.txt is empty.' }
 
       - name: Publish GitHub Release and upload verified assets
         shell: powershell
@@ -237,7 +255,7 @@ jobs:
           ## Verified build
 
           - Source commit: [$($env:DROP_OFF_RELEASE_COMMIT)](https://github.com/$repo/commit/$($env:DROP_OFF_RELEASE_COMMIT))
-          - Production APK: signed and verified with the pinned release certificate.
+          - Five production APKs: four ABI-specific builds plus Universal, all signed and verified with the pinned release certificate.
           - APK SHA-256: see `dropoff-connect-release.apk.sha256` and `SHA256SUMS.txt`.
           - Build manifest: `BUILD-MANIFEST.txt`.
           - Open-source license and notice materials are attached.
