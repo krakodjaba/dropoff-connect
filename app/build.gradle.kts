@@ -159,6 +159,57 @@ val fetchLibXray = tasks.register("fetchLibXray") {
     }
 }
 
+
+val inspectLibXrayAbis = tasks.register("inspectLibXrayAbis") {
+    group = "verification"
+    description = "Inspects the verified libXray AAR and reports its packaged Android ABI coverage."
+    dependsOn(fetchLibXray)
+    inputs.file(libXrayAar)
+    val reportFile = layout.buildDirectory.file("reports/native/libxray-abi-coverage.txt")
+    outputs.file(reportFile)
+    doLast {
+        val aar = libXrayAar.asFile
+        check(aar.isFile) { "Verified libXray AAR is missing: ${aar.absolutePath}" }
+        val jniEntries = mutableMapOf<String, MutableList<String>>()
+        ZipFile(aar).use { zip ->
+            zip.entries().asSequence().filter { !it.isDirectory }.forEach { entry ->
+                val match = Regex("^jni/([^/]+)/(.+\\.so)$").matchEntire(entry.name)
+                if (match != null) {
+                    jniEntries.getOrPut(match.groupValues[1]) { mutableListOf() }.add(match.groupValues[2])
+                }
+            }
+        }
+        val supportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+        check(jniEntries.isNotEmpty()) {
+            "No jni/<abi>/*.so entries were found in libXray.aar; inspect the upstream AAR layout before enabling ABI splits."
+        }
+        check("arm64-v8a" in jniEntries) {
+            "The verified libXray AAR does not contain arm64-v8a JNI libraries; current production ABI would be broken."
+        }
+        val report = buildString {
+            appendLine("AAR SHA-256: ${MessageDigest.getInstance("SHA-256").digest(aar.readBytes()).joinToString("") { "%02x".format(it) }}")
+            appendLine("AAR size: ${aar.length()}")
+            appendLine("Supported Android ABIs: ${supportedAbis.joinToString(", ")}")
+            appendLine()
+            supportedAbis.forEach { abi ->
+                val libs = jniEntries[abi]?.sorted().orEmpty()
+                appendLine("$abi: ${if (libs.isEmpty()) "MISSING" else "PRESENT"}")
+                libs.forEach { appendLine("  - $it") }
+            }
+            val unexpected = jniEntries.keys - supportedAbis.toSet()
+            if (unexpected.isNotEmpty()) {
+                appendLine()
+                appendLine("Other ABI directories: ${unexpected.sorted().joinToString(", ")}")
+            }
+        }
+        val output = reportFile.get().asFile
+        output.parentFile.mkdirs()
+        output.writeText(report)
+        logger.lifecycle(report)
+        logger.lifecycle("libXray ABI report: ${output.absolutePath}")
+    }
+}
+
 android {
     namespace = "digital.dropoff.mobile"
     // Compose 1.13.1 metadata requires Android API 37.1 (Android 17 QPR1).
@@ -285,7 +336,7 @@ dependencies {
     testImplementation("org.json:json:20261213")
 }
 
-tasks.named("preBuild").configure { dependsOn(fetchLibXray, verifyNativeSourceRuntime) }
+tasks.named("preBuild").configure { dependsOn(fetchLibXray, verifyNativeSourceRuntime, inspectLibXrayAbis) }
 
 val verifyDebugApkNativeIntegrity = tasks.register("verifyDebugApkNativeIntegrity") {
     group = "verification"
