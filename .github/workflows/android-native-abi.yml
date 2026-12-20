@@ -1,6 +1,14 @@
 name: Android native runtime ABI matrix
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/build-arti-android.ps1"
+      - "scripts/build-pt-android.ps1"
+      - ".github/workflows/android-native-abi.yml"
+      - "app/build.gradle.kts"
   pull_request:
     paths:
       - "scripts/build-arti-android.ps1"
