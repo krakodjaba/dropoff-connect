@@ -441,60 +441,78 @@ dependencies {
 
 tasks.named("preBuild").configure { dependsOn(fetchLibXray, verifyNativeSourceRuntime, inspectLibXrayAbis) }
 
-val verifyDebugApkNativeIntegrity = tasks.register("verifyDebugApkNativeIntegrity") {
-    group = "verification"
-    description = "Verifies the Arti and Lyrebird binaries inside app-debug.apk match the pinned source Git blob IDs."
-    dependsOn("assembleDebug")
-    doLast {
-        val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
-        check(apkFile.isFile) { "Debug APK is missing: ${apkFile.absolutePath}" }
-        ZipFile(apkFile).use { zip ->
-            nativeRuntimeBlobPins.forEach { (name, expected) ->
-                val entry = zip.getEntry("lib/arm64-v8a/$name")
-                    ?: error("APK does not contain lib/arm64-v8a/$name")
-                val actual = zip.getInputStream(entry).use { input -> gitBlobSha256(entry, input) }
-                check(actual == expected) {
-                    "APK native integrity mismatch for $name: expected $expected, got $actual"
+fun zipEntrySha256(zip: ZipFile, entry: java.util.zip.ZipEntry): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    zip.getInputStream(entry).use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+}
+
+fun verifyApkSet(directory: File, buildType: String) {
+    val apks = directory.listFiles { file -> file.isFile && file.extension == "apk" }?.sortedBy { it.name }.orEmpty()
+    val expectedCount = if (multiAbiEnabled) 5 else 1
+    check(apks.size == expectedCount) { "Expected " + expectedCount + " " + buildType + " APK(s), found " + apks.size + ": " + apks.map { it.name } }
+    var universalCount = 0
+    val splitAbis = mutableSetOf<String>()
+    apks.forEach { apk ->
+        ZipFile(apk).use { zip ->
+            val presentAbis = zip.entries().asSequence().mapNotNull { entry ->
+                Regex("^lib/([^/]+)/(libarti\\\\.so|liblyrebird\\\\.so)$").matchEntire(entry.name)?.groupValues?.get(1)
+            }.toSet()
+            val expectedSet = if (!multiAbiEnabled) setOf("arm64-v8a") else if (presentAbis == supportedAndroidAbis.toSet()) {
+                universalCount++
+                supportedAndroidAbis.toSet()
+            } else {
+                check(presentAbis.size == 1 && presentAbis.all { it in supportedAndroidAbis }) { "Invalid ABI set in " + apk.name + ": " + presentAbis }
+                val abi = presentAbis.single()
+                check(splitAbis.add(abi)) { "Duplicate ABI split APK for " + abi }
+                setOf(abi)
+            }
+            check(presentAbis == expectedSet) { "APK ABI set mismatch in " + apk.name }
+            expectedSet.forEach { abi ->
+                listOf("libarti.so", "liblyrebird.so").forEach { name ->
+                    val entry = zip.getEntry("lib/" + abi + "/" + name) ?: error("APK missing lib/" + abi + "/" + name)
+                    val source = nativeRuntimeFiles.getValue(abi).getValue(name)
+                    val expected = fileSha256(source)
+                    val actual = zipEntrySha256(zip, entry)
+                    check(actual == expected) { "APK native checksum mismatch: " + apk.name + " " + abi + "/" + name }
                 }
-                logger.lifecycle("Verified APK $name · Git blob SHA-256 $actual · ${entry.size} bytes")
+            }
+            if (buildType == "release") {
+                listOf(
+                    "assets/licenses/DROP-OFF-LICENSE-Apache-2.0.txt",
+                    "assets/licenses/THIRD_PARTY_NOTICES.md",
+                    "assets/licenses/third-party/libXray-MIT.txt",
+                    "assets/licenses/third-party/Xray-core-MPL-2.0.txt"
+                ).forEach { path -> check(zip.getEntry(path) != null) { "Release APK missing license asset: " + path } }
             }
         }
+        logger.lifecycle("Verified " + buildType + " APK: " + apk.name)
+    }
+    if (multiAbiEnabled) {
+        check(universalCount == 1) { "Expected exactly one Universal APK, found " + universalCount }
+        check(splitAbis == supportedAndroidAbis.toSet()) { "ABI split set incomplete: " + splitAbis }
     }
 }
 
+val verifyDebugApkNativeIntegrity = tasks.register("verifyDebugApkNativeIntegrity") {
+    group = "verification"
+    description = "Verifies all ABI-specific and Universal Debug APK native runtime entries."
+    dependsOn("assembleDebug")
+    doLast { verifyApkSet(layout.buildDirectory.dir("outputs/apk/debug").get().asFile, "debug") }
+}
 
 val verifyReleaseApkNativeIntegrity = tasks.register("verifyReleaseApkNativeIntegrity") {
     group = "verification"
-    description = "Verifies Arti and Lyrebird binaries in app-release.apk against pinned source Git blob IDs."
+    description = "Verifies all ABI-specific and Universal Release APK native runtime entries and license assets."
     dependsOn("assembleRelease")
-    doLast {
-        val apkFile = layout.buildDirectory.file("outputs/apk/release/app-release.apk").get().asFile
-        check(apkFile.isFile) { "Release APK is missing: ${apkFile.absolutePath}" }
-        ZipFile(apkFile).use { zip ->
-            nativeRuntimeBlobPins.forEach { (name, expected) ->
-                val entry = zip.getEntry("lib/arm64-v8a/$name")
-                    ?: error("Release APK does not contain lib/arm64-v8a/$name")
-                val actual = zip.getInputStream(entry).use { input -> gitBlobSha256(entry, input) }
-                check(actual == expected) {
-                    "Release APK native integrity mismatch for $name: expected $expected, got $actual"
-                }
-                logger.lifecycle("Verified release APK $name · Git blob SHA-256 $actual · ${entry.size} bytes")
-            }
-            val requiredLicenseAssets = listOf(
-                "assets/licenses/DROP-OFF-LICENSE-Apache-2.0.txt",
-                "assets/licenses/THIRD_PARTY_NOTICES.md",
-                "assets/licenses/third-party/libXray-MIT.txt",
-                "assets/licenses/third-party/Xray-core-MPL-2.0.txt"
-            )
-            requiredLicenseAssets.forEach { path ->
-                check(zip.getEntry(path) != null) {
-                    "Release APK is missing required open-source license asset: $path"
-                }
-                logger.lifecycle("Verified release APK license asset: $path")
-            }
-
-        }
-    }
+    doLast { verifyApkSet(layout.buildDirectory.dir("outputs/apk/release").get().asFile, "release") }
 }
 
 // Release signing is injected via environment variables; never commit keystores or passwords.
