@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param()
+param(
+    [switch]$MultiAbi
+)
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
@@ -13,15 +15,16 @@ try {
     }
     if (-not (Test-Path $env:DROP_OFF_KEYSTORE)) { throw 'DROP_OFF_KEYSTORE file does not exist.' }
 
-    $arti = Join-Path $Root 'app\src\main\jniLibs\arm64-v8a\libarti.so'
-    $lyrebird = Join-Path $Root 'app\src\main\jniLibs\arm64-v8a\liblyrebird.so'
-    if (-not (Test-Path $arti) -or -not (Test-Path $lyrebird)) {
-        throw 'Arti / Lyrebird runtime is incomplete. The checked-in ARM64 binaries must be present.'
+    $abis = if ($MultiAbi) { @('arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64') } else { @('arm64-v8a') }
+    foreach ($abi in $abis) {
+        foreach ($name in @('libarti.so', 'liblyrebird.so')) {
+            $native = Join-Path (Join-Path $Root 'app\src\main\jniLibs') (Join-Path $abi $name)
+            if (-not (Test-Path -LiteralPath $native)) { throw "Native runtime missing: $abi/$name" }
+        }
+        if ($MultiAbi -and -not (Test-Path (Join-Path (Join-Path $Root '.build\native') (Join-Path $abi 'SHA256SUMS.txt')))) {
+            throw "Native runtime checksum manifest missing for ABI $abi."
+        }
     }
-
-    # The Gradle preBuild gate verifies the checked-in binaries against pinned
-    # Git SHA-256 object IDs. The APK verification task checks the packaged
-    # entries against the same IDs; ignored .build metadata is not required.
 
     $gradlew = Join-Path $Root 'gradlew.bat'
     & $gradlew ':app:testDebugUnitTest' '--rerun-tasks' '--console=plain'
@@ -44,11 +47,15 @@ try {
     }
     Write-Host "JUnit gate passed: $tests tests, 0 failures, 0 errors" -ForegroundColor Green
 
-    & $gradlew ':app:verifyReleaseApkNativeIntegrity' '--console=plain'
+    $gradleArgs = @(':app:verifyReleaseApkNativeIntegrity', '--console=plain')
+    if ($MultiAbi) { $gradleArgs += '-Pdropoff.multiAbi=true' }
+    & $gradlew @gradleArgs
     if ($LASTEXITCODE -ne 0) { throw 'Release APK build/native integrity verification failed.' }
 
-    $apk = Join-Path $Root 'app\build\outputs\apk\release\app-release.apk'
-    if (-not (Test-Path $apk)) { throw 'Release APK was not generated.' }
+    $apkDir = Join-Path $Root 'app\build\outputs\apk\release'
+    $apks = @(Get-ChildItem -LiteralPath $apkDir -Filter '*.apk' -File | Sort-Object Name)
+    $expectedApkCount = if ($MultiAbi) { 5 } else { 1 }
+    if ($apks.Count -ne $expectedApkCount) { throw "Expected $expectedApkCount Release APK(s), found $($apks.Count)." }
 
     $sdk = $env:ANDROID_HOME
     if (-not $sdk) { $sdk = $env:ANDROID_SDK_ROOT }
@@ -58,13 +65,14 @@ try {
     if (-not $buildTools) { throw 'Android SDK Build Tools not found.' }
     $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
     if (-not (Test-Path $apksigner)) { throw "apksigner not found: $apksigner" }
-    & $apksigner verify --verbose --print-certs $apk
-    if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }
-
-    $hash = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -NoNewline -Encoding ascii -Path "$apk.sha256" -Value "$hash  app-release.apk"
-    Write-Host "Release APK: $apk" -ForegroundColor Green
-    Write-Host "SHA-256: $hash"
+    foreach ($apk in $apks) {
+        & $apksigner verify --verbose --print-certs $apk.FullName
+        if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed: $($apk.Name)" }
+        $hash = (Get-FileHash $apk.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        Set-Content -NoNewline -Encoding ascii -Path "$($apk.FullName).sha256" -Value "$hash  $($apk.Name)"
+        Write-Host "Release APK: $($apk.FullName)" -ForegroundColor Green
+        Write-Host "SHA-256: $hash"
+    }
 } finally {
     Pop-Location
 }
