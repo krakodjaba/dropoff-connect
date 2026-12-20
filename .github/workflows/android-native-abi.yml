@@ -336,3 +336,53 @@ jobs:
           path: .build/multi-abi-debug/**
           if-no-files-found: error
           retention-days: 14
+
+      - name: Build and verify five signed Release APKs with an ephemeral CI key
+        shell: bash
+        run: |
+          set -euo pipefail
+          ci_password='dropoff-ci-ephemeral-only'
+          export DROP_OFF_KEYSTORE="$RUNNER_TEMP/dropoff-ci-test.p12"
+          export DROP_OFF_KEYSTORE_PASSWORD="$ci_password"
+          export DROP_OFF_KEY_ALIAS='dropoff-ci-test'
+          export DROP_OFF_KEY_PASSWORD="$ci_password"
+          trap 'rm -f "$DROP_OFF_KEYSTORE"' EXIT
+
+          keytool -genkeypair -noprompt \
+            -keystore "$DROP_OFF_KEYSTORE" \
+            -storetype PKCS12 \
+            -storepass "$DROP_OFF_KEYSTORE_PASSWORD" \
+            -keypass "$DROP_OFF_KEY_PASSWORD" \
+            -alias "$DROP_OFF_KEY_ALIAS" \
+            -dname 'CN=DROP OFF Ephemeral CI Signing,O=DROP OFF,C=DE' \
+            -keyalg RSA -keysize 3072 -validity 2
+
+          ./gradlew --no-daemon :app:verifyReleaseApkNativeIntegrity -Pdropoff.multiAbi=true --console=plain
+
+          apk_dir='app/build/outputs/apk/release'
+          mapfile -t apks < <(find "$apk_dir" -maxdepth 1 -type f -name '*.apk' -print | sort)
+          if [ "${#apks[@]}" -ne 5 ]; then
+            printf 'Expected five signed Release APKs, found %s\\n' "${#apks[@]}" >&2
+            exit 1
+          fi
+
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n1)"
+          test -n "$apksigner" && test -x "$apksigner"
+          expected_fingerprint=''
+          for apk in "${apks[@]}"; do
+            signature="$RUNNER_TEMP/apksigner-verify.txt"
+            "$apksigner" verify --verbose --print-certs "$apk" >"$signature" 2>&1
+            fingerprint="$(sed -nE 's/.*Signer #1 certificate SHA-256 digest: ([0-9A-Fa-f:]+).*/\\1/p' "$signature" | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [[ ! "$fingerprint" =~ ^[0-9a-f]{64}$ ]]; then
+              cat "$signature" >&2
+              echo "Missing or invalid signer fingerprint for $apk" >&2
+              exit 1
+            fi
+            if [ -z "$expected_fingerprint" ]; then
+              expected_fingerprint="$fingerprint"
+            elif [ "$fingerprint" != "$expected_fingerprint" ]; then
+              echo "Signing certificate mismatch across Release APKs: $apk" >&2
+              exit 1
+            fi
+            echo "Verified signed Release APK: $(basename "$apk") · certificate SHA-256 $fingerprint"
+          done
