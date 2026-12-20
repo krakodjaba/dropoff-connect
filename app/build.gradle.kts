@@ -188,7 +188,7 @@ fun verifyAarElf(zip: ZipFile, entry: java.util.zip.ZipEntry, expectedClass: Int
     val alignOffset = if (elf64) 48 else 28
     val vaddrOffset = if (elf64) 16 else 8
     val fileOffsetOffset = if (elf64) 8 else 4
-    check(programHeaderOffset >= 0L && programHeaderSize >= if (elf64) 56 else 32 && programHeaderCount > 0) {
+    check(programHeaderOffset >= 0L && programHeaderSize >= (if (elf64) 56 else 32) && programHeaderCount > 0) {
         "${entry.name} has an invalid ELF program-header table"
     }
     val loadAlignments = mutableListOf<Long>()
