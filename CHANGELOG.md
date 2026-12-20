@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0-p4.3.3-multi-abi — pre-release
+
+This pre-release adds production multi-ABI APK packaging for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`, plus a Universal APK. CI validates native ELF architecture, Android interpreter, PIE and 16 KiB PT_LOAD alignment, package contents, checksums, and production signing identity. **Physical runtime testing has been completed only on `arm64-v8a`.** The other ABI variants and Universal APK have CI build/package verification only and have not been independently runtime-tested on representative devices or emulators. Gateway packet capture remains pending. This is not a stable release.
+
+- Added five production APK outputs: four ABI-specific APKs and one Universal APK.
+- Added per-APK SHA-256 manifests and verification of packaged Arti/Lyrebird native libraries.
+- Added production signature and certificate fingerprint verification for every APK.
+- Kept Debug multi-ABI APKs as development artifacts; they are not published as production Releases.
+- Clarified runtime test coverage: only `arm64-v8a` has physical-device runtime validation.
+
 ## 0.4.0-p4.3.2-runtime-recovery — pre-release
 
 This pre-release includes runtime recovery and profile/subscription handling fixes, plus hardened production packaging and version-specific release notes. Automated build and packaging checks passed for all four ABIs. **Physical runtime testing has been completed only on `arm64-v8a`.** The `armeabi-v7a`, `x86`, and `x86_64` variants, as well as the Universal APK, have not been independently runtime-tested on representative devices or emulators. Gateway packet capture remains pending. This is not a stable release.
