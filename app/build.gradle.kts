@@ -108,7 +108,7 @@ val verifyNativeSourceRuntime = tasks.register("verifyNativeSourceRuntime") {
             val expectedHashes = if (multiAbiEnabled) {
                 check(manifest.isFile) { "Missing native checksum manifest: " + manifest.absolutePath }
                 manifest.readLines().associate { line ->
-                    val parts = line.trim().split(Regex("\\\\s+"))
+                    val parts = line.trim().split(Regex("\\s+"))
                     check(parts.size >= 2 && parts[0].matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid SHA256SUMS line: " + line }
                     parts.last() to parts.first().lowercase()
                 }
@@ -463,7 +463,7 @@ fun verifyApkSet(directory: File, buildType: String) {
     apks.forEach { apk ->
         ZipFile(apk).use { zip ->
             val presentAbis = zip.entries().asSequence().mapNotNull { entry ->
-                Regex("^lib/([^/]+)/(libarti\\\\.so|liblyrebird\\\\.so)$").matchEntire(entry.name)?.groupValues?.get(1)
+                Regex("^lib/([^/]+)/(libarti\\.so|liblyrebird\\.so)$").matchEntire(entry.name)?.groupValues?.get(1)
             }.toSet()
             val expectedSet = if (!multiAbiEnabled) setOf("arm64-v8a") else if (presentAbis == supportedAndroidAbis.toSet()) {
                 universalCount++
