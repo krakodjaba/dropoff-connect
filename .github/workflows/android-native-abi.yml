@@ -372,7 +372,7 @@ jobs:
           for apk in "${apks[@]}"; do
             signature="$RUNNER_TEMP/apksigner-verify.txt"
             "$apksigner" verify --verbose --print-certs "$apk" >"$signature" 2>&1
-            fingerprint="$(sed -nE 's/.*Signer #1 certificate SHA-256 digest: ([0-9A-Fa-f:]+).*/\1/p' "$signature" | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            fingerprint="$(awk -F': ' '/certificate SHA-256 digest:/ { print $NF; exit }' "$signature" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
             if [[ ! "$fingerprint" =~ ^[0-9a-f]{64}$ ]]; then
               cat "$signature" >&2
               echo "Missing or invalid signer fingerprint for $apk" >&2
