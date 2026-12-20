@@ -318,8 +318,8 @@ android {
         applicationId = "digital.dropoff.mobile"
         minSdk = 28
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.4.0-p4.3.2-runtime-recovery"
+        versionCode = 23
+        versionName = "0.4.0-p4.3.3-multi-abi"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += nativeRuntimeAbis }
     }
