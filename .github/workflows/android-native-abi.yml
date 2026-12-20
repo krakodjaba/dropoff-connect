@@ -1,0 +1,388 @@
+name: Android native runtime ABI matrix
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/build-arti-android.ps1"
+      - "scripts/build-pt-android.ps1"
+      - ".github/workflows/android-native-abi.yml"
+      - "app/build.gradle.kts"
+  pull_request:
+    paths:
+      - "scripts/build-arti-android.ps1"
+      - "scripts/build-pt-android.ps1"
+      - ".github/workflows/android-native-abi.yml"
+      - "app/build.gradle.kts"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      build_debug_apks:
+        description: "Build and upload the five Debug APK variants after native compilation."
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-native-abi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-native-runtime:
+    name: Build Arti + Lyrebird · ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            rust_target: aarch64-linux-android
+            goarch: arm64
+            clang: aarch64-linux-android28-clang
+            elf_class: ELF64
+            elf_machine: AArch64
+            linker: /system/bin/linker64
+          - abi: armeabi-v7a
+            rust_target: armv7-linux-androideabi
+            goarch: arm
+            goarm: "7"
+            clang: armv7a-linux-androideabi28-clang
+            elf_class: ELF32
+            elf_machine: ARM
+            linker: /system/bin/linker
+          - abi: x86
+            rust_target: i686-linux-android
+            goarch: "386"
+            clang: i686-linux-android28-clang
+            elf_class: ELF32
+            elf_machine: "Intel 80386"
+            linker: /system/bin/linker
+          - abi: x86_64
+            rust_target: x86_64-linux-android
+            goarch: amd64
+            clang: x86_64-linux-android28-clang
+            elf_class: ELF64
+            elf_machine: "Advanced Micro Devices X86-64"
+            linker: /system/bin/linker64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
+        with:
+          toolchain: stable
+          targets: ${{ matrix.rust_target }}
+
+      - name: Set up Go
+        uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version: "1.27.3"
+          check-latest: false
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@00854ea68c109d98c75d956347303bf7c45b0277 # v3.2.1
+        with:
+          packages: "platform-tools"
+
+      - name: Install Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "ndk;28.0.13004108"
+          test -x "$ANDROID_HOME/ndk/28.0.13004108/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.clang }}"
+
+      - name: Install native build prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake git unzip
+
+      - name: Configure cross-compilers
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/28.0.13004108"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          LINKER="$BIN/$CLANG"
+          LLVM_AR="$BIN/llvm-ar"
+          test -x "$LINKER"
+          test -x "$LLVM_AR"
+          TARGET_KEY="${RUST_TARGET//-/_}"
+          TARGET_UPPER="${TARGET_KEY^^}"
+          echo "CARGO_TARGET_${TARGET_UPPER}_LINKER=$LINKER" >> "$GITHUB_ENV"
+          echo "CC_${TARGET_KEY}=$LINKER" >> "$GITHUB_ENV"
+          echo "CXX_${TARGET_KEY}=$LINKER" >> "$GITHUB_ENV"
+          echo "AR_${TARGET_KEY}=$LLVM_AR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+          echo "NDK_LLVM_BIN=$BIN" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+
+      - name: Build pinned Arti runtime
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          set -euo pipefail
+          cargo install arti \
+            --version 2.9.0 \
+            --locked \
+            --target "$RUST_TARGET" \
+            --root "$RUNNER_TEMP/arti-install" \
+            --force \
+            --no-default-features \
+            --features "tokio,rustls-ring,harden,bridge-client,pt-client,static-sqlite"
+          install -D "$RUNNER_TEMP/arti-install/bin/arti" ".build/native/${{ matrix.abi }}/libarti.so"
+
+      - name: Fetch and verify official Lyrebird source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 0.10.1 \
+            https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird.git \
+            "$RUNNER_TEMP/lyrebird"
+          actual="$(git -C "$RUNNER_TEMP/lyrebird" rev-parse HEAD)"
+          expected="0332f937b7406783ce894a9e2d300333a82b4790"
+          test "$actual" = "$expected" || {
+            echo "Lyrebird source commit mismatch: expected $expected, got $actual" >&2
+            exit 1
+          }
+
+      - name: Build Lyrebird for Android
+        shell: bash
+        env:
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/28.0.13004108"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export GOOS=android
+          export CGO_ENABLED=1
+          export CC="$BIN/$CLANG"
+          export CXX="$BIN/$CLANG"
+          export CGO_LDFLAGS="-Wl,-z,max-page-size=16384"
+          export GOFLAGS=""
+          export GOTOOLCHAIN=local
+          mkdir -p .build/native/${{ matrix.abi }}
+          cd "$RUNNER_TEMP/lyrebird"
+          go build -mod=readonly -trimpath -buildvcs=false -buildmode=pie \
+            -ldflags "-s -w -checklinkname=0" \
+            -o "$GITHUB_WORKSPACE/.build/native/${{ matrix.abi }}/liblyrebird.so" \
+            ./cmd/lyrebird
+
+      - name: Verify ELF architecture, Android linker and 16 KiB page alignment
+        shell: bash
+        env:
+          ABI: ${{ matrix.abi }}
+          ELF_CLASS: ${{ matrix.elf_class }}
+          ELF_MACHINE: ${{ matrix.elf_machine }}
+          ANDROID_LINKER: ${{ matrix.linker }}
+        run: |
+          set -euo pipefail
+          BIN="$ANDROID_HOME/ndk/28.0.13004108/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for name in libarti.so liblyrebird.so; do
+            file=".build/native/$ABI/$name"
+            test -s "$file"
+            header="$("$BIN/llvm-readelf" -h "$file")"
+            grep -Fq "Class:                             $ELF_CLASS" <<< "$header"
+            grep -Fq "Machine:                           $ELF_MACHINE" <<< "$header"
+            grep -Fq "Type:                              DYN" <<< "$header"
+            program_headers="$("$BIN/llvm-readelf" -lW "$file")"
+            grep -Fq "$ANDROID_LINKER" <<< "$program_headers"
+            python3 - "$file" "$BIN/llvm-readelf" <<'PY'
+          import subprocess, sys
+          path, readelf = sys.argv[1:]
+          output = subprocess.check_output([readelf, "-lW", path], text=True)
+          loads = [line.split() for line in output.splitlines() if line.strip().startswith("LOAD ")]
+          if len(loads) < 3:
+              raise SystemExit(f"{path}: expected at least 3 PT_LOAD segments, found {len(loads)}")
+          for fields in loads:
+              alignment = int(fields[-1], 16)
+              if alignment < 16384:
+                  raise SystemExit(f"{path}: PT_LOAD alignment {alignment:#x} is below 16 KiB")
+          print(f"{path}: {len(loads)} PT_LOAD segments are 16 KiB aligned")
+          PY
+          done
+
+      - name: Record native build provenance
+        shell: bash
+        env:
+          ABI: ${{ matrix.abi }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          OUT=".build/native/$ABI"
+          {
+            echo "abi=$ABI"
+            echo "arti=2.9.0"
+            echo "lyrebird=0.10.1"
+            echo "lyrebird_commit=0332f937b7406783ce894a9e2d300333a82b4790"
+            echo "rust_target=$RUST_TARGET"
+            echo "goos=android"
+            echo "goarch=$GOARCH"
+            rustc --version
+            cargo --version
+            go version
+            sha256sum "$OUT/libarti.so" "$OUT/liblyrebird.so"
+          } > "$OUT/BUILD-MANIFEST.txt"
+          (cd "$OUT" && sha256sum libarti.so liblyrebird.so > SHA256SUMS.txt)
+
+      - name: Upload ABI native runtime artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dropoff-native-runtime-${{ matrix.abi }}
+          path: .build/native/${{ matrix.abi }}/**
+          if-no-files-found: error
+          retention-days: 14
+
+  package-debug-apks:
+    name: Package four ABI splits and Universal Debug APK
+    needs: build-native-runtime
+    if: github.event_name != 'push' || inputs.build_debug_apks == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@00854ea68c109d98c75d956347303bf7c45b0277 # v3.2.1
+        with:
+          packages: "platform-tools platforms;android-37.1"
+
+      - name: Download verified native runtime artifacts
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: dropoff-native-runtime-arm64-v8a
+          path: .build/native-artifacts/arm64-v8a
+
+      - name: Download ARM32 native runtime
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: dropoff-native-runtime-armeabi-v7a
+          path: .build/native-artifacts/armeabi-v7a
+
+      - name: Download x86 native runtime
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: dropoff-native-runtime-x86
+          path: .build/native-artifacts/x86
+
+      - name: Download x86_64 native runtime
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: dropoff-native-runtime-x86_64
+          path: .build/native-artifacts/x86_64
+
+      - name: Stage native runtimes and verify artifact manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            src=".build/native-artifacts/$abi"
+            dst=".build/native/$abi"
+            test -s "$src/libarti.so"
+            test -s "$src/liblyrebird.so"
+            test -s "$src/SHA256SUMS.txt"
+            (cd "$src" && sha256sum --check SHA256SUMS.txt)
+            mkdir -p "$dst" "app/src/main/jniLibs/$abi"
+            cp -a "$src/." "$dst/"
+            cp "$src/libarti.so" "$src/liblyrebird.so" "app/src/main/jniLibs/$abi/"
+          done
+
+      - name: Run unit tests and build/verify all five Debug APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:verifyDebugApkNativeIntegrity -Pdropoff.multiAbi=true --console=plain
+          apk_dir="app/build/outputs/apk/debug"
+          count="$(find "$apk_dir" -maxdepth 1 -type f -name '*.apk' | wc -l)"
+          test "$count" -eq 5
+          mkdir -p .build/multi-abi-debug
+          cp "$apk_dir"/*.apk .build/multi-abi-debug/
+          (cd .build/multi-abi-debug && sha256sum *.apk > SHA256SUMS.txt)
+          cat .build/multi-abi-debug/SHA256SUMS.txt
+
+      - name: Upload five Debug APKs and checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dropoff-connect-debug-multi-abi
+          path: .build/multi-abi-debug/**
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build and verify five signed Release APKs with an ephemeral CI key
+        shell: bash
+        run: |
+          set -euo pipefail
+          ci_password='dropoff-ci-ephemeral-only'
+          export DROP_OFF_KEYSTORE="$RUNNER_TEMP/dropoff-ci-test.p12"
+          export DROP_OFF_KEYSTORE_PASSWORD="$ci_password"
+          export DROP_OFF_KEY_ALIAS='dropoff-ci-test'
+          export DROP_OFF_KEY_PASSWORD="$ci_password"
+          trap 'rm -f "$DROP_OFF_KEYSTORE"' EXIT
+
+          keytool -genkeypair -noprompt \
+            -keystore "$DROP_OFF_KEYSTORE" \
+            -storetype PKCS12 \
+            -storepass "$DROP_OFF_KEYSTORE_PASSWORD" \
+            -keypass "$DROP_OFF_KEY_PASSWORD" \
+            -alias "$DROP_OFF_KEY_ALIAS" \
+            -dname 'CN=DROP OFF Ephemeral CI Signing,O=DROP OFF,C=DE' \
+            -keyalg RSA -keysize 3072 -validity 2
+
+          ./gradlew --no-daemon :app:verifyReleaseApkNativeIntegrity -Pdropoff.multiAbi=true --console=plain
+
+          apk_dir='app/build/outputs/apk/release'
+          mapfile -t apks < <(find "$apk_dir" -maxdepth 1 -type f -name '*.apk' -print | sort)
+          if [ "${#apks[@]}" -ne 5 ]; then
+            printf 'Expected five signed Release APKs, found %s\n' "${#apks[@]}" >&2
+            exit 1
+          fi
+
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n1)"
+          test -n "$apksigner" && test -x "$apksigner"
+          expected_fingerprint=''
+          for apk in "${apks[@]}"; do
+            signature="$RUNNER_TEMP/apksigner-verify.txt"
+            "$apksigner" verify --verbose --print-certs "$apk" >"$signature" 2>&1
+            fingerprint="$(awk -F': ' '/certificate SHA-256 digest:/ { print $NF; exit }' "$signature" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [[ ! "$fingerprint" =~ ^[0-9a-f]{64}$ ]]; then
+              cat "$signature" >&2
+              echo "Missing or invalid signer fingerprint for $apk" >&2
+              exit 1
+            fi
+            if [ -z "$expected_fingerprint" ]; then
+              expected_fingerprint="$fingerprint"
+            elif [ "$fingerprint" != "$expected_fingerprint" ]; then
+              echo "Signing certificate mismatch across Release APKs: $apk" >&2
+              exit 1
+            fi
+            echo "Verified signed Release APK: $(basename "$apk") · certificate SHA-256 $fingerprint"
+          done
