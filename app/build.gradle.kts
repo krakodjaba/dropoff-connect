@@ -321,7 +321,16 @@ android {
         versionCode = 22
         versionName = "0.4.0-p4.3.2-runtime-recovery"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk { abiFilters += nativeRuntimeAbis }
+    }
+
+    splits {
+        abi {
+            isEnable = multiAbiEnabled
+            reset()
+            include(*supportedAndroidAbis.toTypedArray())
+            isUniversalApk = true
+        }
     }
 
     buildFeatures { compose = true }
