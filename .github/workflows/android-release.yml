@@ -180,7 +180,7 @@ jobs:
           foreach ($apk in $apks) {
             $signature = (& $apksigner verify --verbose --print-certs $apk.FullName 2>&1 | Out-String)
             if ($LASTEXITCODE -ne 0) { throw "apksigner verification failed for $($apk.Name): $signature" }
-            $match = [regex]::Match($signature, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)')
+            $match = [regex]::Match($signature, '(?:Signer #[0-9]+ certificate|V[0-9.]+ Signer: certificate) SHA-256 digest:\s*([0-9a-fA-F:]+)')
             if (-not $match.Success) { throw "No signer certificate fingerprint reported for $($apk.Name)." }
             $actualFingerprint = ($match.Groups[1].Value -replace ':', '').ToLowerInvariant()
             if ($actualFingerprint -ne $expectedFingerprint) {
@@ -400,7 +400,7 @@ jobs:
           $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
           $signature = (& $apksigner verify --verbose --print-certs $apk 2>&1 | Out-String)
           if ($LASTEXITCODE -ne 0) { throw "apksigner verification failed: $signature" }
-          $match = [regex]::Match($signature, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)')
+          $match = [regex]::Match($signature, '(?:Signer #[0-9]+ certificate|V[0-9.]+ Signer: certificate) SHA-256 digest:\s*([0-9a-fA-F:]+)')
           if (-not $match.Success) { throw 'apksigner did not report a signer certificate SHA-256 fingerprint.' }
           $actualFingerprint = ($match.Groups[1].Value -replace ':', '').ToLowerInvariant()
           if ([string]::IsNullOrWhiteSpace($env:DROP_OFF_SIGNING_CERT_SHA256)) { throw 'Missing production signing secret: DROP_OFF_SIGNING_CERT_SHA256' }
