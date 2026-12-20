@@ -104,7 +104,7 @@ val verifyNativeSourceRuntime = tasks.register("verifyNativeSourceRuntime") {
     inputs.files(nativeRuntimeFiles.values.flatMap { it.values })
     doLast {
         nativeRuntimeFiles.forEach { (abi, files) ->
-            val manifest = layout.projectDirectory.file(".build/native/" + abi + "/SHA256SUMS.txt").asFile
+            val manifest = rootProject.rootDir.resolve(".build/native/" + abi + "/SHA256SUMS.txt")
             val expectedHashes = if (multiAbiEnabled) {
                 check(manifest.isFile) { "Missing native checksum manifest: " + manifest.absolutePath }
                 manifest.readLines().associate { line ->
