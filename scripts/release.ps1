@@ -27,7 +27,9 @@ try {
     }
 
     $gradlew = Join-Path $Root 'gradlew.bat'
-    & $gradlew ':app:testDebugUnitTest' '--rerun-tasks' '--console=plain'
+    $testGradleArgs = @(':app:testDebugUnitTest', '--rerun-tasks', '--console=plain')
+    if ($MultiAbi) { $testGradleArgs += '-Pdropoff.multiAbi=true' }
+    & $gradlew @testGradleArgs
     if ($LASTEXITCODE -ne 0) { throw 'JUnit unit tests failed; release build blocked.' }
 
     $testDir = Join-Path $Root 'app\build\test-results\testDebugUnitTest'
