@@ -264,7 +264,7 @@ jobs:
 
           - Source commit: [$($env:DROP_OFF_RELEASE_COMMIT)](https://github.com/$repo/commit/$($env:DROP_OFF_RELEASE_COMMIT))
           - Five production APKs: four ABI-specific builds plus Universal, all signed and verified with the pinned release certificate.
-          - APK SHA-256: see `dropoff-connect-release.apk.sha256` and `SHA256SUMS.txt`.
+          - APK SHA-256: see each `dropoff-connect-*-release.apk.sha256` sidecar and `SHA256SUMS.txt`.
           - Build manifest: `BUILD-MANIFEST.txt`.
           - Open-source license and notice materials are attached.
 
@@ -474,7 +474,7 @@ jobs:
           ## Verified build
 
           - Source commit: [$($env:DROP_OFF_RELEASE_COMMIT)](https://github.com/$repo/commit/$($env:DROP_OFF_RELEASE_COMMIT))
-          - Production APK: signed and verified with the pinned release certificate.
+          - Five production APKs: four ABI-specific builds plus Universal, all signed and verified with the pinned release certificate.
           - APK SHA-256: see `dropoff-connect-release.apk.sha256` and `SHA256SUMS.txt`.
           - Build manifest: `BUILD-MANIFEST.txt`.
           - Open-source license and notice materials are attached.
