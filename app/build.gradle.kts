@@ -100,18 +100,34 @@ val nativeRuntimeFiles = nativeRuntimeAbis.associateWith { abi ->
 
 val verifyNativeSourceRuntime = tasks.register("verifyNativeSourceRuntime") {
     group = "verification"
-    description = "Verifies pinned Arti and Lyrebird source binaries using SHA-256 Git blob IDs and ELF headers."
-    inputs.files(nativeRuntimeFiles.values)
+    description = "Verifies native runtime files and their per-ABI checksum manifests."
+    inputs.files(nativeRuntimeFiles.values.flatMap { it.values })
     doLast {
-        nativeRuntimeFiles.forEach { (name, file) ->
-            check(file.isFile) { "Required native runtime binary is missing: ${file.absolutePath}" }
-            verifyArm64Elf(file)
-            val actual = gitBlobSha256(file)
-            val expected = nativeRuntimeBlobPins.getValue(name)
-            check(actual == expected) {
-                "Native source integrity mismatch for $name: expected Git blob SHA-256 $expected, got $actual"
+        nativeRuntimeFiles.forEach { (abi, files) ->
+            val manifest = layout.projectDirectory.file(".build/native/" + abi + "/SHA256SUMS.txt").asFile
+            val expectedHashes = if (multiAbiEnabled) {
+                check(manifest.isFile) { "Missing native checksum manifest: " + manifest.absolutePath }
+                manifest.readLines().associate { line ->
+                    val parts = line.trim().split(Regex("\\\\s+"))
+                    check(parts.size >= 2 && parts[0].matches(Regex("[0-9a-fA-F]{64}"))) { "Invalid SHA256SUMS line: " + line }
+                    parts.last() to parts.first().lowercase()
+                }
+            } else emptyMap()
+            files.forEach { (name, file) ->
+                check(file.isFile) { "Required native runtime binary is missing: " + file.absolutePath }
+                if (multiAbiEnabled) {
+                    val expected = expectedHashes[name] ?: error("Missing checksum for " + abi + "/" + name)
+                    val actual = fileSha256(file)
+                    check(actual == expected) { "Native artifact checksum mismatch for " + abi + "/" + name }
+                    logger.lifecycle("Verified " + abi + "/" + name + " SHA-256 " + actual)
+                } else {
+                    verifyArm64Elf(file)
+                    val expected = nativeRuntimeBlobPins.getValue(name)
+                    val actual = gitBlobSha256(file)
+                    check(actual == expected) { "Native source integrity mismatch for " + name }
+                    logger.lifecycle("Verified source " + name + " Git blob SHA-256 " + actual)
+                }
             }
-            logger.lifecycle("Verified source $name · Git blob SHA-256 $actual · ${file.length()} bytes")
         }
     }
 }
