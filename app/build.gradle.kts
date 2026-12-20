@@ -2,6 +2,8 @@ import java.io.File
 import java.io.InputStream
 import java.net.URI
 import java.security.MessageDigest
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.ZipFile
 
 plugins {
@@ -160,6 +162,61 @@ val fetchLibXray = tasks.register("fetchLibXray") {
 }
 
 
+
+fun verifyAarElf(zip: ZipFile, entry: java.util.zip.ZipEntry, expectedClass: Int, expectedMachine: Int) : String {
+    val header = zip.getInputStream(entry).use { it.readNBytes(64) }
+    check(header.size >= 52) { "Truncated ELF header in ${entry.name}" }
+    check(
+        header[0] == 0x7f.toByte() && header[1] == 'E'.code.toByte() &&
+            header[2] == 'L'.code.toByte() && header[3] == 'F'.code.toByte()
+    ) { "${entry.name} is not ELF" }
+    check(header[4].toInt() == expectedClass) {
+        "${entry.name} ELF class mismatch: expected $expectedClass, got ${header[4].toInt()}"
+    }
+    check(header[5].toInt() == 1) { "${entry.name} must be little-endian ELF" }
+    val elf64 = expectedClass == 2
+    val headerBuffer = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+    val elfType = headerBuffer.getShort(16).toInt() and 0xffff
+    val machine = headerBuffer.getShort(18).toInt() and 0xffff
+    check(elfType == 3) { "${entry.name} must be ET_DYN, got ELF type $elfType" }
+    check(machine == expectedMachine) {
+        "${entry.name} machine mismatch: expected $expectedMachine, got $machine"
+    }
+    val programHeaderOffset = if (elf64) headerBuffer.getLong(32) else headerBuffer.getInt(28).toLong() and 0xffffffffL
+    val programHeaderSize = headerBuffer.getShort(if (elf64) 54 else 42).toInt() and 0xffff
+    val programHeaderCount = headerBuffer.getShort(if (elf64) 56 else 44).toInt() and 0xffff
+    val alignOffset = if (elf64) 48 else 28
+    val vaddrOffset = if (elf64) 16 else 8
+    val fileOffsetOffset = if (elf64) 8 else 4
+    check(programHeaderOffset >= 0L && programHeaderSize >= if (elf64) 56 else 32 && programHeaderCount > 0) {
+        "${entry.name} has an invalid ELF program-header table"
+    }
+    val loadAlignments = mutableListOf<Long>()
+    zip.getInputStream(entry).use { input ->
+        input.skipNBytes(programHeaderOffset)
+        repeat(programHeaderCount) {
+            val ph = input.readNBytes(programHeaderSize)
+            check(ph.size == programHeaderSize) { "Truncated ELF program header in ${entry.name}" }
+            val buffer = ByteBuffer.wrap(ph).order(ByteOrder.LITTLE_ENDIAN)
+            val type = buffer.getInt(0)
+            if (type == 1) {
+                val alignment = if (elf64) buffer.getLong(alignOffset) else buffer.getInt(alignOffset).toLong() and 0xffffffffL
+                val virtualAddress = if (elf64) buffer.getLong(vaddrOffset) else buffer.getInt(vaddrOffset).toLong() and 0xffffffffL
+                val fileOffset = if (elf64) buffer.getLong(fileOffsetOffset) else buffer.getInt(fileOffsetOffset).toLong() and 0xffffffffL
+                check(alignment >= 16384L && (alignment and (alignment - 1L)) == 0L) {
+                    "${entry.name} PT_LOAD alignment ${alignment.toString(16)} is below 16 KiB or not a power of two"
+                }
+                check(virtualAddress % alignment == fileOffset % alignment) {
+                    "${entry.name} PT_LOAD virtual/file offsets are not congruent for alignment ${alignment.toString(16)}"
+                }
+                loadAlignments.add(alignment)
+            }
+        }
+    }
+    check(loadAlignments.isNotEmpty()) { "${entry.name} has no PT_LOAD segments" }
+    return "${if (elf64) "ELF64" else "ELF32"} machine=$machine PT_LOAD alignments=${loadAlignments.joinToString(",") { "0x" + it.toString(16) }}"
+}
+
 val inspectLibXrayAbis = tasks.register("inspectLibXrayAbis") {
     group = "verification"
     description = "Inspects the verified libXray AAR and reports its packaged Android ABI coverage."
@@ -171,11 +228,23 @@ val inspectLibXrayAbis = tasks.register("inspectLibXrayAbis") {
         val aar = libXrayAar.asFile
         check(aar.isFile) { "Verified libXray AAR is missing: ${aar.absolutePath}" }
         val jniEntries = mutableMapOf<String, MutableList<String>>()
+        val abiElfExpectations = mapOf(
+            "arm64-v8a" to (2 to 183),
+            "armeabi-v7a" to (1 to 40),
+            "x86" to (1 to 3),
+            "x86_64" to (2 to 62)
+        )
+        val elfReports = mutableListOf<String>()
         ZipFile(aar).use { zip ->
             zip.entries().asSequence().filter { !it.isDirectory }.forEach { entry ->
                 val match = Regex("^jni/([^/]+)/(.+\\.so)$").matchEntire(entry.name)
                 if (match != null) {
-                    jniEntries.getOrPut(match.groupValues[1]) { mutableListOf() }.add(match.groupValues[2])
+                    val abi = match.groupValues[1]
+                    jniEntries.getOrPut(abi) { mutableListOf() }.add(match.groupValues[2])
+                    val expected = abiElfExpectations[abi]
+                        ?: error("Unexpected JNI ABI directory in libXray.aar: $abi")
+                    elfReports.add("$abi/${match.groupValues[2]}: " +
+                        verifyAarElf(zip, entry, expected.first, expected.second))
                 }
             }
         }
@@ -190,6 +259,9 @@ val inspectLibXrayAbis = tasks.register("inspectLibXrayAbis") {
             appendLine("AAR SHA-256: ${MessageDigest.getInstance("SHA-256").digest(aar.readBytes()).joinToString("") { "%02x".format(it) }}")
             appendLine("AAR size: ${aar.length()}")
             appendLine("Supported Android ABIs: ${supportedAbis.joinToString(", ")}")
+            appendLine("ELF and 16 KiB page-alignment checks: PASS")
+            appendLine()
+            elfReports.sorted().forEach { appendLine(it) }
             appendLine()
             supportedAbis.forEach { abi ->
                 val libs = jniEntries[abi]?.sorted().orEmpty()
