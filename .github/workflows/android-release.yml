@@ -73,7 +73,15 @@ jobs:
             Copy-Item -Path (Join-Path $source '*') -Destination $destination -Recurse -Force
             Copy-Item -LiteralPath (Join-Path $source 'libarti.so'), (Join-Path $source 'liblyrebird.so') -Destination $jni -Force
             foreach ($line in Get-Content (Join-Path $source 'SHA256SUMS.txt')) {
-              if ($line -notmatch '^([0-9a-fA-F]{64})\s+(.+)
+              $parts = @($line.Trim().Split([char[]]@(' '), [System.StringSplitOptions]::RemoveEmptyEntries))
+              if ($parts.Count -lt 2 -or $parts[0] -notmatch '^[0-9a-fA-F]{64}$') { throw "Invalid checksum manifest line: $line" }
+              $fileName = $parts[-1].TrimStart('*')
+              $expected = $parts[0].ToLowerInvariant()
+              $actual = (Get-FileHash -LiteralPath (Join-Path $source $fileName) -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($actual -ne $expected) { throw "Native artifact checksum mismatch: $abi/$fileName" }
+            }
+          }
+
       - name: Verify protected tag, main commit and Android toolchain
         shell: powershell
         env:
