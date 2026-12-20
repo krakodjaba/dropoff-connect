@@ -27,8 +27,8 @@ val libXrayZipSha256 = "1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a5701961
 val libXrayAarSha256 = "4ddb0608ffee6e642ab9cda056c37df0b420a6b1e2be7292de33a1a3f3ca7a9a"
 val libXrayAar = layout.projectDirectory.file("libs/libXray.aar")
 
-// SHA-256 Git blob object IDs pin the exact runtime executables stored in this source tree.
-// The Gradle task verifies both the checked-out files and the APK entries after packaging.
+// The checked-in ARM64 fallback is pinned by Git blob SHA-256. Multi-ABI CI builds
+// stage per-ABI native artifacts with SHA256SUMS manifests and verify every APK payload.
 val nativeRuntimeBlobPins = mapOf(
     "libarti.so" to "c7dbb46f8c34bb1de99a0dfcae794fe82339aa4470a2bc79f65ef06b037c98c3",
     "liblyrebird.so" to "42ec767c4c818a54456402bcb312e70a0621802e3f773436af42a5c6047f4e6c",
