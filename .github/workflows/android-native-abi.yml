@@ -247,7 +247,7 @@ jobs:
   package-debug-apks:
     name: Package four ABI splits and Universal Debug APK
     needs: build-native-runtime
-    if: github.event_name != 'workflow_call' || inputs.build_debug_apks == true
+    if: github.event_name != 'push' || inputs.build_debug_apks == true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
